@@ -9,7 +9,7 @@ export type ClavePlanilla = keyof Omit<FilaPlanilla, 'communityId' | 'batey' | '
  * El papel decía "existing patients" en las columnas de medicamentos y presión; ahora cuentan a todos los
  * evaluados (nuevos incluidos), así que el título ya no dice "existing".
  */
-export const COLUMNAS_PLANILLA: { clave: ClavePlanilla; en: string; es: string; grupo?: 'existentes' | 'nuevos' }[] = [
+export const COLUMNAS_PLANILLA: { clave: ClavePlanilla; en: string; es: string; grupo?: 'existentes' | 'nuevos' | 'sinEvaluar' }[] = [
   { clave: 'evaluados', en: '# of evaluated patients', es: '# de pacientes evaluados' },
   { clave: 'enPrograma', en: '# of existing patients (expected per visit)', es: '# de pacientes existentes (en el programa)' },
   { clave: 'conToma', en: '# of BP checks', es: '# de pacientes consultados' },
@@ -19,6 +19,9 @@ export const COLUMNAS_PLANILLA: { clave: ClavePlanilla; en: string; es: string; 
   { clave: 'datosDudosos', en: '# of patients with absent or questionable data', es: '# de pacientes con datos ausentes o cuestionables', grupo: 'existentes' },
   { clave: 'nuevos', en: '# of new patients', es: '# de pacientes nuevos', grupo: 'nuevos' },
   { clave: 'nuevosConMedicamento', en: '# of new patients placed on HTN meds', es: '# de pacientes nuevos que recibieron medicamentos para HTN', grupo: 'nuevos' },
+  // No están en el papel: los que no vinieron pero se les dejaron las pastillas, y el total con medicamentos.
+  { clave: 'medicamentoSinEvaluar', en: '# of patients given HTN meds without evaluation', es: '# de pacientes sin evaluar que recibieron medicamentos (no vinieron)', grupo: 'sinEvaluar' },
+  { clave: 'totalConMedicamento', en: 'Total # of patients receiving HTN meds', es: '# de pacientes con medicamentos en total (evaluados + sin evaluar)', grupo: 'sinEvaluar' },
 ];
 
 /** La página con los pacientes de una cifra de la planilla. */
@@ -27,6 +30,9 @@ export const enlaceCifra = (columna: ClavePlanilla, batey: number | null, desde:
   columna === 'enPrograma'
     ? `/reportes/pacientes?fuente=ronda&columna=esperados${batey ? `&batey=${batey}` : ''}`
     : `/reportes/pacientes?fuente=planilla&columna=${columna}${batey ? `&batey=${batey}` : ''}&desde=${desde}&hasta=${hasta}`;
+
+/** Las columnas que abren un grupo llevan una línea a la izquierda. */
+const BORDE: ClavePlanilla[] = ['existentesConMedicamento', 'nuevos', 'medicamentoSinEvaluar'];
 
 const CORTA = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short' });
 const fechaDe = (s: string) => {
@@ -40,11 +46,11 @@ export function textoFechas(fechas: string[]) {
   return fechas.map((f) => CORTA.format(fechaDe(f))).join(' · ');
 }
 
-/** La planilla como en el papel: una fila por batey y las 9 columnas en el mismo orden. */
+/** La planilla como en el papel: una fila por batey y las 9 columnas en el mismo orden, más las 2 de los que no vinieron. */
 /** `enlace` hace que cada cifra abra la lista de sus pacientes (communityId null = el total). */
 export function TablaPlanilla({ filas, total, vacio, enlace }: { filas: FilaPlanilla[]; total?: FilaPlanilla; vacio: string; enlace?: (columna: ClavePlanilla, communityId: number | null) => string }) {
   return (
-    <table className="w-full min-w-[1080px] border-collapse text-sm print:min-w-0 print:text-[11px]">
+    <table className="w-full min-w-[1240px] border-collapse text-sm print:min-w-0 print:text-[11px]">
       <thead>
         <tr className="border-b border-borde align-bottom">
           <th className="px-4 py-3 text-left">
@@ -52,7 +58,7 @@ export function TablaPlanilla({ filas, total, vacio, enlace }: { filas: FilaPlan
             <span className="block text-[11px] font-normal text-tenue italic">Nombre del batey</span>
           </th>
           {COLUMNAS_PLANILLA.map((c) => (
-            <th key={c.clave} className={cn('w-[9%] px-3 py-3 text-right', c.grupo === 'existentes' && 'bg-fondo', c.grupo === 'nuevos' && 'bg-marca-50', (c.clave === 'existentesConMedicamento' || c.clave === 'nuevos') && 'border-l border-borde')}>
+            <th key={c.clave} className={cn('w-[8%] px-3 py-3 text-right', c.grupo === 'existentes' && 'bg-fondo', c.grupo === 'nuevos' && 'bg-marca-50', c.grupo === 'sinEvaluar' && 'bg-sky-50', BORDE.includes(c.clave) && 'border-l border-borde')}>
               <span className="block text-xs leading-tight font-semibold text-balance">{c.en}</span>
               <span className="mt-1 block text-[11px] leading-tight font-normal text-balance text-tenue italic">{c.es}</span>
             </th>
@@ -81,6 +87,7 @@ export function TablaPlanilla({ filas, total, vacio, enlace }: { filas: FilaPlan
 }
 
 function Fila({ f, total, enlace }: { f: FilaPlanilla; total?: boolean; enlace?: (columna: ClavePlanilla, communityId: number | null) => string }) {
+  // Batey sin evaluados en el periodo (puede tener medicamentos que se dejaron sin consulta).
   const vacio = f.evaluados === 0 && !total;
   return (
     <tr className={cn(total ? 'border-t-2 border-tinta/20 bg-fondo font-semibold' : 'hover:bg-fondo/60', vacio && 'text-tenue')}>
@@ -90,8 +97,9 @@ function Fila({ f, total, enlace }: { f: FilaPlanilla; total?: boolean; enlace?:
       </td>
       {COLUMNAS_PLANILLA.map((c) => {
         const v = f[c.clave];
-        // Lo que no aplica (batey sin visitas) queda en blanco, como en el papel; en el programa siempre se muestra.
-        const mostrar = !vacio || c.clave === 'enPrograma';
+        // Lo que no aplica (batey sin visitas) queda en blanco, como en el papel; en el programa siempre se muestra,
+        // y lo que se dejó sin evaluar, si hubo.
+        const mostrar = !vacio || c.clave === 'enPrograma' || (c.grupo === 'sinEvaluar' && f.medicamentoSinEvaluar > 0);
         return (
           <td
             key={c.clave}
@@ -99,7 +107,9 @@ function Fila({ f, total, enlace }: { f: FilaPlanilla; total?: boolean; enlace?:
               'tabular px-3 py-2.5 text-right',
               c.grupo === 'existentes' && 'bg-fondo/60',
               c.grupo === 'nuevos' && 'bg-marca-50/60',
-              (c.clave === 'existentesConMedicamento' || c.clave === 'nuevos') && 'border-l border-borde',
+              c.grupo === 'sinEvaluar' && 'bg-sky-50/60',
+              BORDE.includes(c.clave) && 'border-l border-borde',
+              c.clave === 'totalConMedicamento' && !vacio && 'font-medium',
               c.clave === 'noControlados' && v > 0 && !vacio && 'text-red-700',
               c.clave === 'controlados' && v > 0 && !vacio && 'text-green-700',
             )}

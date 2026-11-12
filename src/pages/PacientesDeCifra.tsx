@@ -45,6 +45,8 @@ const EXPLICA_PLANILLA: Record<string, string> = {
   datosDudosos: 'Evaluados (nuevos incluidos) cuya última visita no tiene toma o tiene números que no cuadran.',
   nuevos: 'Su primera visita de siempre fue en este periodo. También cuentan en las demás columnas.',
   nuevosConMedicamento: 'Pacientes nuevos que recibieron receta. También cuentan en "con medicamentos".',
+  medicamentoSinEvaluar: 'No vinieron a la jornada en el periodo, pero recibieron pastillas: se les dejó el tratamiento con alguien, reposición sin consulta, lo que se les debía o una visita extraordinaria. No cuentan en las demás columnas.',
+  totalConMedicamento: 'Todos los que recibieron medicamentos en el periodo: los evaluados con receta más los que no vinieron y se les dejaron las pastillas.',
 };
 
 const CORTO = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', year: 'numeric' });

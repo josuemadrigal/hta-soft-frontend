@@ -78,9 +78,16 @@ export function Planilla() {
           <li><strong className="text-tinta">Evaluados:</strong> pacientes con al menos una visita en el periodo.</li>
           <li><strong className="text-tinta">Existentes (en el programa):</strong> los que se esperan en una jornada del batey: la media alta de sus últimas jornadas hasta el cierre del periodo, la misma regla que los "Esperados" de la ronda. Si el batey todavía no tiene jornadas, sus regulares.</li>
           <li><strong className="text-tinta">Con toma de presión:</strong> evaluados a los que se les tomó la presión.</li>
-          <li><strong className="text-tinta">Nuevos:</strong> su primera visita de siempre fue en este periodo. Cuentan en todas las columnas; las dos últimas solo dicen cuántos son nuevos.</li>
+          <li><strong className="text-tinta">Nuevos:</strong> su primera visita de siempre fue en este periodo. Cuentan en todas las columnas; las dos amarillas solo dicen cuántos son nuevos.</li>
           <li><strong className="text-tinta">Con medicamentos:</strong> recibieron receta en el periodo. De ellos, controlados (por debajo de 140/90) y no controlados.</li>
           <li><strong className="text-tinta">Datos ausentes o dudosos:</strong> su última visita no tiene toma, o los números no cuadran (la diastólica mayor que la sistólica, o valores imposibles).</li>
+          <li>
+            <strong className="text-tinta">No vinieron y recibieron medicamentos</strong> (no está en el papel): sin visita de jornada en el periodo, pero recibieron pastillas: se les dejó el tratamiento con alguien ("Dejar TX"),
+            reposición sin consulta, lo que se les debía o una visita extraordinaria. No cuentan en ninguna otra columna.
+          </li>
+          <li>
+            <strong className="text-tinta">Total que recibió medicamentos:</strong> los evaluados con medicamentos más los que no vinieron y recibieron pastillas.
+          </li>
         </ul>
       </details>
     </>

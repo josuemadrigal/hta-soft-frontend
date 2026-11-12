@@ -672,6 +672,10 @@ export type FilaPlanilla = {
   datosDudosos: number;
   nuevos: number;
   nuevosConMedicamento: number;
+  /** No se evaluaron (no vinieron) pero recibieron pastillas: Dejar TX, reposición, lo que se debía, extraordinaria. */
+  medicamentoSinEvaluar: number;
+  /** Recibieron medicamentos, evaluados o no. */
+  totalConMedicamento: number;
 };
 export type Planilla = { periodo: { desde: string; hasta: string }; filas: FilaPlanilla[]; total: FilaPlanilla };
 
