@@ -42,10 +42,10 @@ const EXPLICA_PLANILLA: Record<string, string> = {
   existentesConMedicamento: 'Evaluados que recibieron receta en el periodo, nuevos incluidos.',
   controlados: 'De los que recibieron receta (nuevos incluidos), su última toma del periodo quedó por debajo de 140/90.',
   noControlados: 'De los que recibieron receta (nuevos incluidos), su última toma del periodo quedó en 140/90 o más.',
-  datosDudosos: 'Evaluados (nuevos incluidos) cuya última visita no tiene toma o tiene números que no cuadran.',
+  datosDudosos: 'Evaluados (nuevos incluidos) cuya última visita no tiene toma o tiene números que no cuadran, más los que no vinieron y se les dejó el tratamiento (no hay toma de ellos).',
   nuevos: 'Su primera visita de siempre fue en este periodo. También cuentan en las demás columnas.',
   nuevosConMedicamento: 'Pacientes nuevos que recibieron receta. También cuentan en "con medicamentos".',
-  medicamentoSinEvaluar: 'No vinieron a la jornada en el periodo, pero recibieron pastillas: se les dejó el tratamiento con alguien, reposición sin consulta, lo que se les debía o una visita extraordinaria. No cuentan en las demás columnas.',
+  medicamentoSinEvaluar: 'No vinieron a la jornada en el periodo, pero recibieron pastillas: se les dejó el tratamiento con alguien, reposición sin consulta, lo que se les debía o una visita extraordinaria. También cuentan en datos ausentes.',
   totalConMedicamento: 'Todos los que recibieron medicamentos en el periodo: los evaluados con receta más los que no vinieron y se les dejaron las pastillas.',
 };
 
