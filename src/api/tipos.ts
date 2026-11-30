@@ -482,6 +482,7 @@ export type ResumenReporte = {
     categoria: CategoriaPA;
     fecha: string;
     telefono: string | null;
+    direccion: string | null;
   }[];
 };
 

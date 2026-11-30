@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
-import { AlertTriangle, ClipboardList, MessageSquareText, Download, FileSpreadsheet, HeartHandshake, PieChart, Pill, Users, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { AlertTriangle, ClipboardList, Printer, Search, MessageSquareText, Download, FileSpreadsheet, HeartHandshake, PieChart, Pill, Users, X } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { toast } from 'sonner';
@@ -12,6 +12,7 @@ import type { CategoriaPA, FiltroReporte, Genero, ResumenReporte } from '../api/
 import { Barras, EJE, REJILLA, SERIES, TOOLTIP, LEYENDA } from '../components/graficas';
 import { Boton, Cargando, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Selector, Tabla, Tarjeta, Vacio } from '../components/ui';
 import { descargarCsv } from '../lib/copiar';
+import { imprimirLista } from '../lib/imprimir';
 import { BotonesTrimestre } from '../components/Periodo';
 import { CATEGORIAS, colorCategoria, GENEROS, opciones } from '../lib/etiquetas';
 import { cn, fecha } from '../lib/formato';
@@ -49,6 +50,148 @@ function Kpi({ titulo, valor, detalle, className, a }: { titulo: string; valor: 
       <p className="tabular mt-1.5 text-2xl font-semibold tracking-tight">{valor}</p>
       {detalle && <div className="mt-0.5 text-xs text-tenue">{detalle}</div>}
     </div>
+  );
+}
+
+const PERIODO = new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** "1 oct 2026 – 31 dic 2026" (o "Todo el historial"). */
+const textoPeriodo = (f: FiltroReporte) =>
+  f.from || f.to ? `${f.from ? PERIODO.format(new Date(`${f.from}T00:00:00Z`)) : 'el inicio'} – ${f.to ? PERIODO.format(new Date(`${f.to}T00:00:00Z`)) : 'hoy'}` : 'Todo el historial';
+
+const ORDEN_GRAVEDAD: CategoriaPA[] = ['CRISIS', 'GRADE_2', 'GRADE_1', 'ELEVATED', 'NORMAL'];
+const ORDENES_SIN_CONTROL = [
+  { value: 'nombre', label: 'Nombre (A–Z)' },
+  { value: 'gravedad', label: 'Más grave primero' },
+  { value: 'batey', label: 'Batey' },
+  { value: 'fecha', label: 'Fecha más reciente' },
+];
+const sinAcentos = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Los que terminaron el periodo sin control: con sus propios filtros, y se imprime o descarga lo que se ve. */
+function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noControlados']; sufijo: string; periodo: string }) {
+  const [buscar, setBuscar] = useState('');
+  const [batey, setBatey] = useState('');
+  const [categoria, setCategoria] = useState('');
+  const [orden, setOrden] = useState('nombre');
+  const bateyes = useMemo(() => [...new Set(lista.map((p) => p.batey))].sort((a, b) => a.localeCompare(b, 'es')), [lista]);
+  const categorias = ORDEN_GRAVEDAD.filter((c) => lista.some((p) => p.categoria === c));
+  const filas = useMemo(() => {
+    const q = sinAcentos(buscar.trim());
+    const xs = lista.filter(
+      (p) =>
+        (!q || sinAcentos(`${p.nombre} ${p.codigo} ${p.direccion ?? ''}`).includes(q)) && (!batey || p.batey === batey) && (!categoria || p.categoria === categoria),
+    );
+    const nombre = (a: (typeof xs)[number], b: (typeof xs)[number]) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' });
+    const comparar = {
+      nombre,
+      gravedad: (a: (typeof xs)[number], b: (typeof xs)[number]) => ORDEN_GRAVEDAD.indexOf(a.categoria) - ORDEN_GRAVEDAD.indexOf(b.categoria) || nombre(a, b),
+      batey: (a: (typeof xs)[number], b: (typeof xs)[number]) => a.batey.localeCompare(b.batey, 'es') || nombre(a, b),
+      fecha: (a: (typeof xs)[number], b: (typeof xs)[number]) => b.fecha.localeCompare(a.fecha) || nombre(a, b),
+    }[orden as 'nombre'];
+    return [...xs].sort(comparar);
+  }, [lista, buscar, batey, categoria, orden]);
+  const hayFiltros = !!(buscar || batey || categoria);
+  // Lo que se imprime y se descarga: lo que está a la vista, con sus filtros.
+  const detalleFiltros = [batey, categoria && CATEGORIAS[categoria as CategoriaPA], buscar && `"${buscar}"`].filter(Boolean).join(' · ');
+  const imprimir = () => {
+    const ok = imprimirLista({
+      titulo: 'Pacientes sin control al cierre (≥ 140/90)',
+      subtitulo: [periodo, detalleFiltros, `Orden: ${ORDENES_SIN_CONTROL.find((o) => o.value === orden)?.label}`].filter(Boolean).join(' · '),
+      columnas: [{ titulo: 'Paciente' }, { titulo: 'Código', mono: true }, { titulo: 'Batey' }, { titulo: 'Dirección' }, { titulo: 'Teléfono' }, { titulo: 'Última PA', mono: true }, { titulo: 'Clasificación' }, { titulo: 'Fecha' }],
+      filas: filas.map((p) => [p.nombre, p.codigo, p.batey, p.direccion ?? '—', p.telefono ?? '—', p.presion, CATEGORIAS[p.categoria], fecha(p.fecha)]),
+    });
+    if (!ok) toast.error('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes de este sitio.');
+  };
+
+  return (
+    <Tarjeta
+      titulo={
+        <span className="flex items-center gap-2">
+          <AlertTriangle className="size-4 text-red-600" /> Pacientes sin control al cierre ({miles(lista.length)})
+        </span>
+      }
+      accion={
+        lista.length > 0 && (
+          <div className="flex items-center gap-1">
+            <button data-no-copiar onClick={imprimir} disabled={!filas.length} className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-marca-700 hover:bg-marca-50 disabled:opacity-40">
+              <Printer className="size-3.5" /> Imprimir o PDF
+            </button>
+            <BotonCsv
+              onClick={() =>
+                descargarCsv(
+                  filas.map((p) => ({ ...p, categoria: CATEGORIAS[p.categoria], fecha: fecha(p.fecha) })),
+                  [
+                    { clave: 'codigo', titulo: 'Código' },
+                    { clave: 'nombre', titulo: 'Paciente' },
+                    { clave: 'batey', titulo: 'Batey' },
+                    { clave: 'direccion', titulo: 'Dirección' },
+                    { clave: 'telefono', titulo: 'Teléfono' },
+                    { clave: 'presion', titulo: 'Última PA' },
+                    { clave: 'categoria', titulo: 'Clasificación' },
+                    { clave: 'fecha', titulo: 'Fecha' },
+                  ],
+                  `pacientes-sin-control_${sufijo}`,
+                )
+              }
+            />
+          </div>
+        )
+      }
+    >
+      {lista.length === 0 ? (
+        <Vacio titulo="Todos los pacientes terminaron el periodo controlados" />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-2 border-b border-borde bg-fondo/50 px-5 py-3">
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-tenue" />
+              <Entrada placeholder="Buscar nombre, código o dirección" aria-label="Buscar" className="pl-8" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+            </div>
+            {bateyes.length > 1 && (
+              <Selector className="w-auto max-sm:flex-1" aria-label="Batey" vacio="Todos los bateyes" value={batey} onChange={(e) => setBatey(e.target.value)} opciones={bateyes.map((b) => ({ value: b, label: `${b} (${lista.filter((p) => p.batey === b).length})` }))} />
+            )}
+            {categorias.length > 1 && (
+              <Selector className="w-auto max-sm:flex-1" aria-label="Clasificación" vacio="Toda clasificación" value={categoria} onChange={(e) => setCategoria(e.target.value)} opciones={categorias.map((c) => ({ value: c, label: `${CATEGORIAS[c]} (${lista.filter((p) => p.categoria === c).length})` }))} />
+            )}
+            {hayFiltros && (
+              <Boton variante="fantasma" className="h-9 px-2.5" icono={<X className="size-4" />} onClick={() => (setBuscar(''), setBatey(''), setCategoria(''))}>
+                Limpiar
+              </Boton>
+            )}
+            <label className="flex items-center gap-2 text-sm text-tenue max-sm:w-full sm:ml-auto">
+              <span className="shrink-0">Ordenar</span>
+              <Selector className="w-auto max-sm:flex-1" aria-label="Ordenar" value={orden} onChange={(e) => setOrden(e.target.value)} opciones={ORDENES_SIN_CONTROL} />
+            </label>
+          </div>
+          {hayFiltros && <p className="tabular border-b border-borde px-5 py-2 text-xs text-tenue">{miles(filas.length)} de {miles(lista.length)} pacientes</p>}
+          {!filas.length ? (
+            <Vacio titulo="Ningún paciente con esos filtros" />
+          ) : (
+            <div className="max-h-[28rem] overflow-y-auto">
+              <Tabla columnas={['Paciente', 'Batey', 'Dirección', 'Última PA', 'Clasificación', 'Fecha']}>
+                {filas.map((p) => (
+                  <tr key={p.id} className="hover:bg-fondo">
+                    <td className="px-5 py-2.5">
+                      <Link to={`/pacientes/${p.id}`} className="font-medium hover:underline">
+                        {p.nombre}
+                      </Link>
+                      <span className="ml-2 font-mono text-xs text-tenue">{p.codigo}</span>
+                    </td>
+                    <td className="px-5 py-2.5">{p.batey}</td>
+                    <td className="max-w-64 px-5 py-2.5 text-tenue">{p.direccion || '—'}</td>
+                    <td className="tabular px-5 py-2.5 font-mono">{p.presion}</td>
+                    <td className="px-5 py-2.5">
+                      <Insignia color={colorCategoria(p.categoria)}>{CATEGORIAS[p.categoria]}</Insignia>
+                    </td>
+                    <td className="px-5 py-2.5 whitespace-nowrap text-tenue">{fecha(p.fecha)}</td>
+                  </tr>
+                ))}
+              </Tabla>
+            </div>
+          )}
+        </>
+      )}
+    </Tarjeta>
   );
 }
 
@@ -304,59 +447,7 @@ function Contenido({ r, filtro }: { r: ResumenReporte; filtro: FiltroReporte }) 
         </Tarjeta>
       </div>
 
-      <Tarjeta
-        titulo={
-          <span className="flex items-center gap-2">
-            <AlertTriangle className="size-4 text-red-600" /> Pacientes sin control al cierre ({miles(r.noControlados.length)})
-          </span>
-        }
-        accion={
-          r.noControlados.length > 0 && (
-            <BotonCsv
-              onClick={() =>
-                descargarCsv(
-                  r.noControlados.map((p) => ({ ...p, categoria: CATEGORIAS[p.categoria], fecha: fecha(p.fecha) })),
-                  [
-                    { clave: 'codigo', titulo: 'Código' },
-                    { clave: 'nombre', titulo: 'Paciente' },
-                    { clave: 'batey', titulo: 'Batey' },
-                    { clave: 'presion', titulo: 'Última PA' },
-                    { clave: 'categoria', titulo: 'Clasificación' },
-                    { clave: 'fecha', titulo: 'Fecha' },
-                    { clave: 'telefono', titulo: 'Teléfono' },
-                  ],
-                  `pacientes-sin-control_${sufijo}`,
-                )
-              }
-            />
-          )
-        }
-      >
-        {r.noControlados.length === 0 ? (
-          <Vacio titulo="Todos los pacientes terminaron el periodo controlados" />
-        ) : (
-          <div className="max-h-[28rem] overflow-y-auto">
-            <Tabla columnas={['Paciente', 'Batey', 'Última PA', 'Clasificación', 'Fecha']}>
-              {r.noControlados.map((p) => (
-                <tr key={p.id} className="hover:bg-fondo">
-                  <td className="px-5 py-2.5">
-                    <Link to={`/pacientes/${p.id}`} className="font-medium hover:underline">
-                      {p.nombre}
-                    </Link>
-                    <span className="ml-2 font-mono text-xs text-tenue">{p.codigo}</span>
-                  </td>
-                  <td className="px-5 py-2.5">{p.batey}</td>
-                  <td className="tabular px-5 py-2.5 font-mono">{p.presion}</td>
-                  <td className="px-5 py-2.5">
-                    <Insignia color={colorCategoria(p.categoria)}>{CATEGORIAS[p.categoria]}</Insignia>
-                  </td>
-                  <td className="px-5 py-2.5 whitespace-nowrap text-tenue">{fecha(p.fecha)}</td>
-                </tr>
-              ))}
-            </Tabla>
-          </div>
-        )}
-      </Tarjeta>
+      <SinControl lista={r.noControlados} sufijo={sufijo} periodo={textoPeriodo(filtro)} />
     </div>
   );
 }
