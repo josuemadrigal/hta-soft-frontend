@@ -483,6 +483,10 @@ export type ResumenReporte = {
     fecha: string;
     telefono: string | null;
     direccion: string | null;
+    /** Quién lo atendió en esa visita. */
+    atendio: string | null;
+    /** Lo que se le recetó en esa visita. */
+    tratamiento: { medicamento: string; dosis: number }[];
   }[];
 };
 

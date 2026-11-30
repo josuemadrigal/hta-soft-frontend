@@ -12,7 +12,7 @@ import type { CategoriaPA, FiltroReporte, Genero, ResumenReporte } from '../api/
 import { Barras, EJE, REJILLA, SERIES, TOOLTIP, LEYENDA } from '../components/graficas';
 import { Boton, Cargando, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Selector, Tabla, Tarjeta, Vacio } from '../components/ui';
 import { descargarCsv } from '../lib/copiar';
-import { imprimirLista } from '../lib/imprimir';
+import { abrirHoja, escapar } from '../lib/imprimir';
 import { BotonesTrimestre } from '../components/Periodo';
 import { CATEGORIAS, colorCategoria, GENEROS, opciones } from '../lib/etiquetas';
 import { cn, fecha } from '../lib/formato';
@@ -67,19 +67,77 @@ const ORDENES_SIN_CONTROL = [
 ];
 const sinAcentos = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
+const textoTratamiento = (t: ResumenReporte['noControlados'][number]['tratamiento']) => t.map((x) => `${x.medicamento} (${x.dosis} al día)`).join('; ') || 'Sin medicamentos';
+
+/**
+ * La hoja para imprimir (o guardar en PDF) de los que terminaron sin control: un resumen por
+ * clasificación arriba, y por paciente sus datos para ubicarlo, su última toma, quién lo atendió,
+ * su tratamiento y una columna en blanco para anotar en el batey. Ordenada por batey, agrupa.
+ */
+function imprimirSinControl(filas: ResumenReporte['noControlados'], subtitulo: string, porBatey: boolean) {
+  const e = escapar;
+  const resumen = ORDEN_GRAVEDAD.map((c) => [c, filas.filter((p) => p.categoria === c).length] as const)
+    .filter(([, n]) => n)
+    .map(([c, n]) => `<span class="chip" style="--c:${colorCategoria(c)}"><b>${n}</b> ${e(CATEGORIAS[c])}</span>`)
+    .join('');
+  let grupo = '';
+  const cuerpo = filas
+    .map((p, i) => {
+      const titulo = porBatey && p.batey !== grupo ? ((grupo = p.batey), `<tr class="grupo"><td colspan="7">${e(p.batey)} · ${filas.filter((x) => x.batey === p.batey).length}</td></tr>`) : '';
+      const tx = p.tratamiento.length ? p.tratamiento.map((t) => `<div>${e(t.medicamento)} <span class="t">· ${t.dosis} al día</span></div>`).join('') : '<span class="t">Sin medicamentos</span>';
+      return `${titulo}<tr>
+        <td class="d t">${i + 1}</td>
+        <td><b>${e(p.nombre)}</b><div class="m t">${e(p.codigo)}${p.telefono ? ` · ${e(p.telefono)}` : ''}</div></td>
+        <td>${porBatey ? '' : `${e(p.batey)}<div class="t">`}${e(p.direccion || 'Sin dirección')}${porBatey ? '' : '</div>'}</td>
+        <td><span class="pa m">${e(p.presion)}</span><div><span class="cat" style="--c:${colorCategoria(p.categoria)}">${e(CATEGORIAS[p.categoria])}</span></div><div class="t fecha">${e(fecha(p.fecha))}</div></td>
+        <td>${e(p.atendio ?? '—')}</td>
+        <td>${tx}</td>
+        <td class="notas"></td>
+      </tr>`;
+    })
+    .join('');
+  return abrirHoja({
+    titulo: 'Pacientes sin control al cierre (≥ 140/90)',
+    subtitulo,
+    derecha: `<div class="resumen"><div class="total"><b>${filas.length}</b> ${filas.length === 1 ? 'paciente' : 'pacientes'}</div><div>${resumen}</div></div>`,
+    cuerpo: `<table>
+      <colgroup><col style="width:3%"><col style="width:19%"><col style="width:17%"><col style="width:13%"><col style="width:12%"><col style="width:20%"><col style="width:16%"></colgroup>
+      <thead><tr><th class="d">#</th><th>Paciente</th><th>${porBatey ? 'Dirección' : 'Batey y dirección'}</th><th>Última PA</th><th>Atendió</th><th>Tratamiento</th><th>Notas / seguimiento</th></tr></thead>
+      <tbody>${cuerpo}</tbody></table>`,
+    pie: 'Última toma del periodo de cada paciente. "Notas" es para anotar en el batey (lo visitó, cambió de tratamiento…).',
+    estilos: `
+      .resumen { text-align: right; }
+      .resumen .total { font-size: 11px; color: #6b665e; margin-bottom: 4px; } .resumen .total b { font-size: 18px; color: #1c1a17; }
+      .chip { display: inline-block; margin-left: 4px; padding: 2px 7px; border-radius: 99px; font-size: 9.5px; color: var(--c); background: color-mix(in srgb, var(--c) 12%, white); }
+      .cat { display: inline-block; padding: 1px 6px; border-radius: 99px; font-size: 9px; font-weight: 600; color: var(--c); background: color-mix(in srgb, var(--c) 12%, white); }
+      .pa { font-size: 13px; font-weight: 600; }
+      tbody tr:nth-child(even):not(.grupo) td { background: #faf9f6; }
+      tr.grupo td { background: #1c1a17; color: #fff; font-weight: 600; font-size: 10px; letter-spacing: .03em; padding: 4px 6px; }
+      td.notas { border-left: 1px dashed #d6d2ca; }
+      .fecha { white-space: nowrap; margin-top: 2px; }
+      @media screen { body { padding: 16px 20px; } }
+    `,
+  });
+}
+
 /** Los que terminaron el periodo sin control: con sus propios filtros, y se imprime o descarga lo que se ve. */
 function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noControlados']; sufijo: string; periodo: string }) {
   const [buscar, setBuscar] = useState('');
   const [batey, setBatey] = useState('');
   const [categoria, setCategoria] = useState('');
+  const [medico, setMedico] = useState('');
   const [orden, setOrden] = useState('nombre');
   const bateyes = useMemo(() => [...new Set(lista.map((p) => p.batey))].sort((a, b) => a.localeCompare(b, 'es')), [lista]);
   const categorias = ORDEN_GRAVEDAD.filter((c) => lista.some((p) => p.categoria === c));
+  const medicos = useMemo(() => [...new Set(lista.map((p) => p.atendio ?? 'Sin registrar'))].sort((a, b) => a.localeCompare(b, 'es')), [lista]);
   const filas = useMemo(() => {
     const q = sinAcentos(buscar.trim());
     const xs = lista.filter(
       (p) =>
-        (!q || sinAcentos(`${p.nombre} ${p.codigo} ${p.direccion ?? ''}`).includes(q)) && (!batey || p.batey === batey) && (!categoria || p.categoria === categoria),
+        (!q || sinAcentos(`${p.nombre} ${p.codigo} ${p.direccion ?? ''} ${p.tratamiento.map((t) => t.medicamento).join(' ')}`).includes(q)) &&
+        (!batey || p.batey === batey) &&
+        (!categoria || p.categoria === categoria) &&
+        (!medico || (p.atendio ?? 'Sin registrar') === medico),
     );
     const nombre = (a: (typeof xs)[number], b: (typeof xs)[number]) => a.nombre.localeCompare(b.nombre, 'es', { sensitivity: 'base' });
     const comparar = {
@@ -89,18 +147,13 @@ function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noContr
       fecha: (a: (typeof xs)[number], b: (typeof xs)[number]) => b.fecha.localeCompare(a.fecha) || nombre(a, b),
     }[orden as 'nombre'];
     return [...xs].sort(comparar);
-  }, [lista, buscar, batey, categoria, orden]);
-  const hayFiltros = !!(buscar || batey || categoria);
+  }, [lista, buscar, batey, categoria, medico, orden]);
+  const hayFiltros = !!(buscar || batey || categoria || medico);
   // Lo que se imprime y se descarga: lo que está a la vista, con sus filtros.
-  const detalleFiltros = [batey, categoria && CATEGORIAS[categoria as CategoriaPA], buscar && `"${buscar}"`].filter(Boolean).join(' · ');
+  const detalleFiltros = [batey, categoria && CATEGORIAS[categoria as CategoriaPA], medico && `Atendió: ${medico}`, buscar && `"${buscar}"`].filter(Boolean).join(' · ');
   const imprimir = () => {
-    const ok = imprimirLista({
-      titulo: 'Pacientes sin control al cierre (≥ 140/90)',
-      subtitulo: [periodo, detalleFiltros, `Orden: ${ORDENES_SIN_CONTROL.find((o) => o.value === orden)?.label}`].filter(Boolean).join(' · '),
-      columnas: [{ titulo: 'Paciente' }, { titulo: 'Código', mono: true }, { titulo: 'Batey' }, { titulo: 'Dirección' }, { titulo: 'Teléfono' }, { titulo: 'Última PA', mono: true }, { titulo: 'Clasificación' }, { titulo: 'Fecha' }],
-      filas: filas.map((p) => [p.nombre, p.codigo, p.batey, p.direccion ?? '—', p.telefono ?? '—', p.presion, CATEGORIAS[p.categoria], fecha(p.fecha)]),
-    });
-    if (!ok) toast.error('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes de este sitio.');
+    if (!imprimirSinControl(filas, [periodo, detalleFiltros, `Orden: ${ORDENES_SIN_CONTROL.find((o) => o.value === orden)?.label}`].filter(Boolean).join(' · '), orden === 'batey'))
+      toast.error('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes de este sitio.');
   };
 
   return (
@@ -119,7 +172,7 @@ function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noContr
             <BotonCsv
               onClick={() =>
                 descargarCsv(
-                  filas.map((p) => ({ ...p, categoria: CATEGORIAS[p.categoria], fecha: fecha(p.fecha) })),
+                  filas.map((p) => ({ ...p, categoria: CATEGORIAS[p.categoria], fecha: fecha(p.fecha), tratamientoTexto: textoTratamiento(p.tratamiento) })),
                   [
                     { clave: 'codigo', titulo: 'Código' },
                     { clave: 'nombre', titulo: 'Paciente' },
@@ -129,6 +182,8 @@ function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noContr
                     { clave: 'presion', titulo: 'Última PA' },
                     { clave: 'categoria', titulo: 'Clasificación' },
                     { clave: 'fecha', titulo: 'Fecha' },
+                    { clave: 'atendio', titulo: 'Atendió' },
+                    { clave: 'tratamientoTexto', titulo: 'Tratamiento' },
                   ],
                   `pacientes-sin-control_${sufijo}`,
                 )
@@ -145,7 +200,7 @@ function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noContr
           <div className="flex flex-wrap items-center gap-2 border-b border-borde bg-fondo/50 px-5 py-3">
             <div className="relative w-full sm:w-64">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-tenue" />
-              <Entrada placeholder="Buscar nombre, código o dirección" aria-label="Buscar" className="pl-8" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+              <Entrada placeholder="Buscar nombre, código, dirección o medicamento" aria-label="Buscar" className="pl-8" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
             </div>
             {bateyes.length > 1 && (
               <Selector className="w-auto max-sm:flex-1" aria-label="Batey" vacio="Todos los bateyes" value={batey} onChange={(e) => setBatey(e.target.value)} opciones={bateyes.map((b) => ({ value: b, label: `${b} (${lista.filter((p) => p.batey === b).length})` }))} />
@@ -153,8 +208,11 @@ function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noContr
             {categorias.length > 1 && (
               <Selector className="w-auto max-sm:flex-1" aria-label="Clasificación" vacio="Toda clasificación" value={categoria} onChange={(e) => setCategoria(e.target.value)} opciones={categorias.map((c) => ({ value: c, label: `${CATEGORIAS[c]} (${lista.filter((p) => p.categoria === c).length})` }))} />
             )}
+            {medicos.length > 1 && (
+              <Selector className="w-auto max-sm:flex-1" aria-label="Atendió" vacio="Cualquier médico" value={medico} onChange={(e) => setMedico(e.target.value)} opciones={medicos.map((m) => ({ value: m, label: `${m} (${lista.filter((p) => (p.atendio ?? 'Sin registrar') === m).length})` }))} />
+            )}
             {hayFiltros && (
-              <Boton variante="fantasma" className="h-9 px-2.5" icono={<X className="size-4" />} onClick={() => (setBuscar(''), setBatey(''), setCategoria(''))}>
+              <Boton variante="fantasma" className="h-9 px-2.5" icono={<X className="size-4" />} onClick={() => (setBuscar(''), setBatey(''), setCategoria(''), setMedico(''))}>
                 Limpiar
               </Boton>
             )}
@@ -168,22 +226,41 @@ function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noContr
             <Vacio titulo="Ningún paciente con esos filtros" />
           ) : (
             <div className="max-h-[28rem] overflow-y-auto">
-              <Tabla columnas={['Paciente', 'Batey', 'Dirección', 'Última PA', 'Clasificación', 'Fecha']}>
+              <Tabla columnas={['Paciente', 'Batey y dirección', 'Última PA', 'Atendió', 'Tratamiento']}>
                 {filas.map((p) => (
-                  <tr key={p.id} className="hover:bg-fondo">
+                  <tr key={p.id} className="align-top hover:bg-fondo">
                     <td className="px-5 py-2.5">
                       <Link to={`/pacientes/${p.id}`} className="font-medium hover:underline">
                         {p.nombre}
                       </Link>
                       <span className="ml-2 font-mono text-xs text-tenue">{p.codigo}</span>
+                      {p.telefono && <span className="block text-xs text-tenue">{p.telefono}</span>}
                     </td>
-                    <td className="px-5 py-2.5">{p.batey}</td>
-                    <td className="max-w-64 px-5 py-2.5 text-tenue">{p.direccion || '—'}</td>
-                    <td className="tabular px-5 py-2.5 font-mono">{p.presion}</td>
+                    <td className="max-w-64 px-5 py-2.5">
+                      {p.batey}
+                      <span className="block text-xs text-tenue">{p.direccion || 'Sin dirección'}</span>
+                    </td>
+                    <td className="px-5 py-2.5 whitespace-nowrap">
+                      <span className="tabular font-mono">{p.presion}</span>
+                      <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <Insignia color={colorCategoria(p.categoria)}>{CATEGORIAS[p.categoria]}</Insignia>
+                        <span className="text-xs text-tenue">{fecha(p.fecha)}</span>
+                      </span>
+                    </td>
+                    <td className="px-5 py-2.5">{p.atendio ?? <span className="text-tenue">—</span>}</td>
                     <td className="px-5 py-2.5">
-                      <Insignia color={colorCategoria(p.categoria)}>{CATEGORIAS[p.categoria]}</Insignia>
+                      {p.tratamiento.length ? (
+                        <ul className="space-y-0.5">
+                          {p.tratamiento.map((t) => (
+                            <li key={t.medicamento} className="whitespace-nowrap">
+                              {t.medicamento} <span className="text-xs text-tenue">· {t.dosis} al día</span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <span className="text-tenue">Sin medicamentos</span>
+                      )}
                     </td>
-                    <td className="px-5 py-2.5 whitespace-nowrap text-tenue">{fecha(p.fecha)}</td>
                   </tr>
                 ))}
               </Tabla>
