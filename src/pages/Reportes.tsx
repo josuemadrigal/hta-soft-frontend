@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
-import { AlertTriangle, ClipboardList, Printer, Search, MessageSquareText, Download, FileSpreadsheet, HeartHandshake, PieChart, Pill, Users, X } from 'lucide-react';
+import { AlertTriangle, ClipboardList, FileDown, Printer, Search, MessageSquareText, Download, FileSpreadsheet, HeartHandshake, PieChart, Pill, Users, X } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { toast } from 'sonner';
-import { descargar } from '../api/client';
+import { descargar, descargarConDatos } from '../api/client';
 import { useComunidades, usePlanilla, useResumenReporte, useRonda } from '../api/consultas';
 import { enlaceCifra, TablaPlanilla } from '../components/TablaPlanilla';
 import { RondaPorBatey } from '../components/RondaPorBatey';
@@ -121,7 +121,7 @@ function imprimirSinControl(filas: ResumenReporte['noControlados'], subtitulo: s
 }
 
 /** Los que terminaron el periodo sin control: con sus propios filtros, y se imprime o descarga lo que se ve. */
-function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noControlados']; sufijo: string; periodo: string }) {
+function SinControl({ lista, sufijo, periodo, filtro }: { lista: ResumenReporte['noControlados']; sufijo: string; periodo: string; filtro: FiltroReporte }) {
   const [buscar, setBuscar] = useState('');
   const [batey, setBatey] = useState('');
   const [categoria, setCategoria] = useState('');
@@ -151,10 +151,36 @@ function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noContr
   const hayFiltros = !!(buscar || batey || categoria || medico);
   // Lo que se imprime y se descarga: lo que está a la vista, con sus filtros.
   const detalleFiltros = [batey, categoria && CATEGORIAS[categoria as CategoriaPA], medico && `Atendió: ${medico}`, buscar && `"${buscar}"`].filter(Boolean).join(' · ');
+  const subtitulo = [periodo, detalleFiltros, `Orden: ${ORDENES_SIN_CONTROL.find((o) => o.value === orden)?.label}`].filter(Boolean).join(' · ');
   const imprimir = () => {
-    if (!imprimirSinControl(filas, [periodo, detalleFiltros, `Orden: ${ORDENES_SIN_CONTROL.find((o) => o.value === orden)?.label}`].filter(Boolean).join(' · '), orden === 'batey'))
-      toast.error('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes de este sitio.');
+    if (!imprimirSinControl(filas, subtitulo, orden === 'batey')) toast.error('El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes de este sitio.');
   };
+  // El PDF lo arma el servidor con los mismos pacientes, en el mismo orden.
+  const pdf = useMutation({
+    mutationFn: () => {
+      const q = new URLSearchParams();
+      for (const [k, v] of Object.entries(filtro)) if (v !== undefined && v !== '') q.set(k, String(v));
+      return descargarConDatos(`/reports/sin-control/pdf?${q}`, { ids: filas.map((p) => p.id), subtitulo, porBatey: orden === 'batey' }, `pacientes-sin-control_${sufijo}.pdf`);
+    },
+    onError: (e) => toast.error(`No se pudo generar el PDF: ${e.message}`),
+  });
+  const csv = () =>
+    descargarCsv(
+      filas.map((p) => ({ ...p, categoria: CATEGORIAS[p.categoria], fecha: fecha(p.fecha), tratamientoTexto: textoTratamiento(p.tratamiento) })),
+      [
+        { clave: 'codigo', titulo: 'Código' },
+        { clave: 'nombre', titulo: 'Paciente' },
+        { clave: 'batey', titulo: 'Batey' },
+        { clave: 'direccion', titulo: 'Dirección' },
+        { clave: 'telefono', titulo: 'Teléfono' },
+        { clave: 'presion', titulo: 'Última PA' },
+        { clave: 'categoria', titulo: 'Clasificación' },
+        { clave: 'fecha', titulo: 'Fecha' },
+        { clave: 'atendio', titulo: 'Atendió' },
+        { clave: 'tratamientoTexto', titulo: 'Tratamiento' },
+      ],
+      `pacientes-sin-control_${sufijo}`,
+    );
 
   return (
     <Tarjeta
@@ -165,30 +191,17 @@ function SinControl({ lista, sufijo, periodo }: { lista: ResumenReporte['noContr
       }
       accion={
         lista.length > 0 && (
-          <div className="flex items-center gap-1">
-            <button data-no-copiar onClick={imprimir} disabled={!filas.length} className="flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-marca-700 hover:bg-marca-50 disabled:opacity-40">
-              <Printer className="size-3.5" /> Imprimir o PDF
-            </button>
-            <BotonCsv
-              onClick={() =>
-                descargarCsv(
-                  filas.map((p) => ({ ...p, categoria: CATEGORIAS[p.categoria], fecha: fecha(p.fecha), tratamientoTexto: textoTratamiento(p.tratamiento) })),
-                  [
-                    { clave: 'codigo', titulo: 'Código' },
-                    { clave: 'nombre', titulo: 'Paciente' },
-                    { clave: 'batey', titulo: 'Batey' },
-                    { clave: 'direccion', titulo: 'Dirección' },
-                    { clave: 'telefono', titulo: 'Teléfono' },
-                    { clave: 'presion', titulo: 'Última PA' },
-                    { clave: 'categoria', titulo: 'Clasificación' },
-                    { clave: 'fecha', titulo: 'Fecha' },
-                    { clave: 'atendio', titulo: 'Atendió' },
-                    { clave: 'tratamientoTexto', titulo: 'Tratamiento' },
-                  ],
-                  `pacientes-sin-control_${sufijo}`,
-                )
-              }
-            />
+          // Lo que se ve (con sus filtros y su orden) es lo que sale.
+          <div data-no-copiar className="flex flex-wrap items-center gap-1.5">
+            <Boton variante="secundario" className="h-8 px-3 text-xs" icono={<Printer className="size-3.5" />} disabled={!filas.length} onClick={imprimir}>
+              Imprimir
+            </Boton>
+            <Boton variante="secundario" className="h-8 px-3 text-xs" icono={<FileDown className="size-3.5" />} disabled={!filas.length} cargando={pdf.isPending} onClick={() => pdf.mutate()}>
+              Descargar PDF
+            </Boton>
+            <Boton variante="secundario" className="h-8 px-3 text-xs" icono={<Download className="size-3.5" />} disabled={!filas.length} onClick={csv}>
+              CSV
+            </Boton>
           </div>
         )
       }
@@ -524,7 +537,7 @@ function Contenido({ r, filtro }: { r: ResumenReporte; filtro: FiltroReporte }) 
         </Tarjeta>
       </div>
 
-      <SinControl lista={r.noControlados} sufijo={sufijo} periodo={textoPeriodo(filtro)} />
+      <SinControl lista={r.noControlados} sufijo={sufijo} periodo={textoPeriodo(filtro)} filtro={filtro} />
     </div>
   );
 }
