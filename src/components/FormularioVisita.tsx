@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Controller, useFieldArray, useForm, useWatch, type Control, type UseFormRegister, type UseFormSetValue } from 'react-hook-form';
 import { toast } from 'sonner';
 import { z } from 'zod';
-import { useConfigPA, useConfiguracion, useMedicamentos } from '../api/consultas';
+import { useConfigPA, useConfiguracion, useMedicamentosHta } from '../api/consultas';
 import { crearVisita, editarVisita, type CambiosVisita, type DatosVisita } from '../api/recursos';
 import { agregarPendiente, esFaltaDeConexion, nuevoId } from '../offline/cola';
 import type { ConfigPA, Medicamento, MotivoExtraordinaria, MotivoRetiro, Paciente, Receta, Visita } from '../api/tipos';
@@ -328,7 +328,7 @@ type Props = {
 /** Los <select> precargados necesitan sus opciones al montarse, si no se quedan en "Elegir…". */
 export function FormularioVisita(props: Props) {
   const configs = useConfigPA();
-  const medicamentos = useMedicamentos();
+  const medicamentos = useMedicamentosHta();
   if (!configs.data || !medicamentos.data) return <Cargando />;
   return <Formulario {...props} configs={configs.data} medicamentos={medicamentos.data} />;
 }

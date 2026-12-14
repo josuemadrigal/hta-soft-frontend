@@ -48,6 +48,13 @@ import { Planilla } from './pages/Planilla';
 import { Etiquetas } from './pages/Etiquetas';
 import { PacientesDeCifra, PacientesDeMedico, PacientesDeMiJornada } from './pages/PacientesDeCifra';
 import { EnviarPlanilla } from './pages/EnviarPlanilla';
+import { Ninos } from './pages/chp/Ninos';
+import { NinoEditor } from './pages/chp/NinoEditor';
+import { FichaNino } from './pages/chp/FichaNino';
+import { Control } from './pages/chp/Control';
+import { Severos } from './pages/chp/Severos';
+import { JornadaChpDetalle, JornadaChpEditor, JornadasChp } from './pages/chp/Jornadas';
+import { Inicio } from './pages/Inicio';
 
 function Protegida({ children }: { children: ReactNode }) {
   const { usuario } = useSesion();
@@ -75,7 +82,17 @@ export function App() {
           </Protegida>
         }
       >
-        <Route index element={<Panel />} />
+        <Route index element={<Inicio panel={<Panel />} />} />
+        <Route path="chp" element={<ConPermiso permiso="chp.ver"><Ninos /></ConPermiso>} />
+        <Route path="chp/severos" element={<ConPermiso permiso="chp.ver"><Severos /></ConPermiso>} />
+        <Route path="chp/ninos/nuevo" element={<ConPermiso permiso="chp.registrar"><NinoEditor /></ConPermiso>} />
+        <Route path="chp/ninos/:id" element={<ConPermiso permiso="chp.ver"><FichaNino /></ConPermiso>} />
+        <Route path="chp/ninos/:id/editar" element={<ConPermiso permiso="chp.registrar"><NinoEditor /></ConPermiso>} />
+        <Route path="chp/control" element={<ConPermiso permiso="chp.registrar"><Control /></ConPermiso>} />
+        <Route path="chp/jornadas" element={<ConPermiso permiso="chp.ver"><JornadasChp /></ConPermiso>} />
+        <Route path="chp/jornadas/nueva" element={<ConPermiso permiso="chp.jornadas"><JornadaChpEditor /></ConPermiso>} />
+        <Route path="chp/jornadas/:id" element={<ConPermiso permiso="chp.ver"><JornadaChpDetalle /></ConPermiso>} />
+        <Route path="chp/jornadas/:id/editar" element={<ConPermiso permiso="chp.jornadas"><JornadaChpEditor /></ConPermiso>} />
         <Route path="sincronizacion" element={<Sincronizacion />} />
         <Route path="cuenta" element={<MiCuenta />} />
         <Route path="jornada" element={<ConPermiso permiso="visitas.registrar"><Jornada /></ConPermiso>} />

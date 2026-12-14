@@ -1,6 +1,6 @@
 import { AlertTriangle, Pill } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useConfiguracion, useMedicamentos } from '../api/consultas';
+import { useConfiguracion, useMedicamentosHta } from '../api/consultas';
 import type { DatosNoVino } from '../api/recursos';
 import type { MotivoInasistencia, PacienteJornada, Parentesco } from '../api/tipos';
 import { MOTIVOS_INASISTENCIA, PARENTESCOS, PARENTESCOS_OPCIONES } from '../lib/etiquetas';
@@ -35,7 +35,7 @@ export function DejarTratamiento({
     if (d && !d.open) d.showModal();
   }, []);
 
-  const medicamentos = useMedicamentos().data ?? [];
+  const medicamentos = useMedicamentosHta().data ?? [];
   const meses = useConfiguracion().data?.reposicionMesesMaximo ?? 6;
   // Su tratamiento vigente (sin lo que se le retiró); sin él, la última visita.
   const ultima = p.clinicalVisits?.[0];

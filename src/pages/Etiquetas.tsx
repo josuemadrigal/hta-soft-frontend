@@ -3,7 +3,7 @@ import { CalendarPlus, ChevronLeft, ChevronRight, FileDown, Plus, Printer, Trash
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { useAsistenciaJornadas, useJornadas, useMedicamentos } from '../api/consultas';
+import { useAsistenciaJornadas, useJornadas, useMedicamentosHta } from '../api/consultas';
 import { descargarEtiquetas, guardarIndicacionEtiqueta, indicacionesEtiquetas, type LineaEtiqueta, type LoteEtiquetas } from '../api/recursos';
 import { useSesion } from '../auth/sesion';
 import { ymd } from '../components/SelectorFecha';
@@ -409,7 +409,7 @@ function ProximaClinica({ alAgregar }: { alAgregar: (l: Omit<Lote, 'id'>[]) => v
 /* ───────────── Medicamento: nombre y cómo tomarlo, con los números en rojo ───────────── */
 
 function DeMedicamento({ alAgregar }: { alAgregar: (l: Omit<Lote, 'id'>[]) => void }) {
-  const medicamentos = useMedicamentos();
+  const medicamentos = useMedicamentosHta();
   const guardadas = useQuery({ queryKey: ['etiquetas', 'indicaciones'], queryFn: indicacionesEtiquetas, staleTime: 5 * 60_000 });
   const { tiene } = useSesion();
   const cliente = useQueryClient();

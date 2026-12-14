@@ -9,6 +9,9 @@ export const useComunidades = () => useQuery({ queryKey: ['comunidades'], queryF
 export const useComunidad = (id: number | undefined) =>
   useQuery({ queryKey: ['comunidades', id], queryFn: () => r.obtenerComunidad(id!), enabled: !!id });
 export const useMedicamentos = () => useQuery({ queryKey: ['medicamentos'], queryFn: r.listarMedicamentos });
+/** Los que usa HTA (recetas, reposiciones, etiquetas): los de CHP no se ofrecen ahí. */
+export const useMedicamentosHta = () =>
+  useQuery({ queryKey: ['medicamentos'], queryFn: r.listarMedicamentos, select: (ms) => ms.filter((m) => !m.programas || m.programas.includes('HTA')) });
 export const useMedicamento = (id: number | undefined) =>
   useQuery({ queryKey: ['medicamentos', id], queryFn: () => r.obtenerMedicamento(id!), enabled: !!id });
 export const useAlertasInventario = () => useQuery({ queryKey: ['medicamentos', 'alertas'], queryFn: r.alertasInventario });

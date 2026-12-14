@@ -10,11 +10,10 @@ import { enviar, ErrorApi } from '../api/client';
  * servidor reconoce el id y no duplica la visita ni descuenta dos veces el inventario.
  */
 
-export type TipoPendiente = 'visita' | 'no-vino' | 'quitar-no-vino' | 'entrega' | 'reposicion';
+export type TipoPendiente = 'visita' | 'no-vino' | 'quitar-no-vino' | 'entrega' | 'reposicion' | 'chp-nino' | 'chp-control' | 'chp-no-vino' | 'chp-quitar-no-vino';
 
-export type Pendiente = {
+type Comun = {
   id: string;
-  tipo: TipoPendiente;
   ruta: string;
   metodo: 'POST' | 'DELETE';
   cuerpo?: unknown;
@@ -22,8 +21,11 @@ export type Pendiente = {
   intentos: number;
   /** Si el servidor lo rechazó (no es un problema de conexión): queda para revisarlo a mano. */
   error?: string;
-  resumen: { pacienteId: number; paciente: string; detalle: string };
 };
+/** HTA: el resumen lleva el paciente. CHP: a dónde lleva el nombre (el niño puede no existir aún en el servidor). */
+export type Pendiente =
+  | (Comun & { tipo: Exclude<TipoPendiente, `chp-${string}`>; resumen: { pacienteId: number; enlace?: string; paciente: string; detalle: string } })
+  | (Comun & { tipo: Extract<TipoPendiente, `chp-${string}`>; resumen: { pacienteId?: undefined; enlace: string; paciente: string; detalle: string } });
 
 // Cada almacén en su propia base: idb-keyval solo crea el almacén al crear la base.
 const almacen = createStore('hta-pendientes', 'pendientes');
@@ -48,7 +50,8 @@ try {
   /* sin IndexedDB */
 }
 
-export async function agregarPendiente(p: Omit<Pendiente, 'creado' | 'intentos'>) {
+type SinFechas<T> = T extends Pendiente ? Omit<T, 'creado' | 'intentos'> : never;
+export async function agregarPendiente(p: SinFechas<Pendiente>) {
   await set(p.id, { ...p, creado: new Date().toISOString(), intentos: 0 }, almacen);
   await recargar();
 }

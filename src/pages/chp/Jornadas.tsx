@@ -1,0 +1,615 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { CalendarPlus, CheckCircle2, CloudDownload, Lock, Pencil, Ruler, Search, Tent, Undo2, UserPlus, XCircle } from 'lucide-react';
+import { useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { toast } from 'sonner';
+import {
+  cancelarJornadaChp,
+  cerrarJornadaChp,
+  crearJornadaChp,
+  descargarNinosDeBatey,
+  editarJornadaChp,
+  marcarNoVinoChp,
+  obtenerJornadaChp,
+  quitarNoVinoChp,
+  useBateyesChp,
+  useJornadaChp,
+  useJornadasChp,
+  useResponsablesChp,
+  type DatosControl,
+  type DetalleJornadaChp,
+  type JornadaChp,
+  type NinoDeJornada,
+  type TotalesJornadaChp,
+} from '../../api/chp';
+import { useComunidades } from '../../api/consultas';
+import type { EstadoJornada, MotivoInasistencia } from '../../api/tipos';
+import { useSesion } from '../../auth/sesion';
+import { edadEnPalabras } from '../../chp/edad';
+import { diagnosticos, GRAVEDAD, nombreNino } from '../../chp/presentacion';
+import { useConfirmar } from '../../components/confirmar';
+import { AreaTexto, Boton, Campo, Cargando, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Segmentos, Selector, Tarjeta, Vacio } from '../../components/ui';
+import { SelectorFecha } from '../../components/SelectorFecha';
+import { coincide } from '../../lib/busqueda';
+import { MOTIVOS_INASISTENCIA } from '../../lib/etiquetas';
+import { cn, fechaYHora, nombreCompleto } from '../../lib/formato';
+import { agregarPendiente, esFaltaDeConexion, nuevoId, usePendientes } from '../../offline/cola';
+import { useEnLinea } from '../../offline/datos';
+import { diaJornada, FechaCaja, hoyYmd } from '../Jornadas';
+
+const ESTADOS: Record<EstadoJornada, { texto: string; color: string }> = {
+  PLANIFICADA: { texto: 'Planificada', color: '#a16207' },
+  CERRADA: { texto: 'Cerrada', color: '#15803d' },
+  CANCELADA: { texto: 'Cancelada', color: '#6b665e' },
+};
+
+function refrescar(cliente: ReturnType<typeof useQueryClient>) {
+  for (const k of ['chp-jornadas', 'chp-jornada', 'chp-bateyes']) void cliente.invalidateQueries({ queryKey: [k] });
+}
+
+/* ───────────── /chp/jornadas ───────────── */
+
+/** Las jornadas de CHP: una por batey cada ronda (semestre). */
+export function JornadasChp() {
+  const navegar = useNavigate();
+  const puedePlanificar = useSesion().tiene('chp.jornadas');
+  const hoy = hoyYmd();
+  const proximas = useJornadasChp({ desde: hoy, estado: 'PLANIFICADA' });
+  const pasadas = useJornadasChp({ hasta: hoy });
+  const bateyes = useBateyesChp();
+  const recientes = (pasadas.data ?? []).filter((j) => j.estado !== 'CANCELADA' && !(j.estado === 'PLANIFICADA' && j.fecha.slice(0, 10) === hoy)).reverse().slice(0, 8);
+
+  return (
+    <>
+      <EncabezadoPagina
+        titulo="Jornadas de CHP"
+        descripcion="Cada batey se visita una vez por ronda de 6 meses (enero–junio y julio–diciembre)."
+        acciones={
+          puedePlanificar && (
+            <Boton icono={<CalendarPlus className="size-4" />} onClick={() => navegar('/chp/jornadas/nueva')}>
+              Planificar jornada
+            </Boton>
+          )
+        }
+      />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <div className="space-y-4">
+          <Tarjeta titulo="Próximas">
+            {proximas.isPending ? (
+              <Cargando />
+            ) : proximas.isError ? (
+              <ErrorCarga error={proximas.error} />
+            ) : !proximas.data.length ? (
+              <Vacio icono={<Tent className="size-8" />} titulo="Nada planificado">
+                Mira en «Bateyes en esta ronda» cuáles faltan.
+              </Vacio>
+            ) : (
+              <ListaJornadas jornadas={proximas.data} />
+            )}
+          </Tarjeta>
+          <Tarjeta titulo="Recientes">
+            {pasadas.isPending ? <Cargando /> : !recientes.length ? <p className="p-5 text-sm text-tenue">Ninguna todavía.</p> : <ListaJornadas jornadas={recientes} />}
+          </Tarjeta>
+        </div>
+
+        <Tarjeta titulo="Bateyes en esta ronda">
+          {bateyes.isPending ? (
+            <Cargando />
+          ) : bateyes.isError ? (
+            <ErrorCarga error={bateyes.error} />
+          ) : (
+            <ul className="divide-y divide-borde">
+              {bateyes.data.map((b) => (
+                <li key={b.communityId} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2 font-medium">
+                      {b.batey}
+                      {b.enEstaRonda ? <Insignia color="#15803d">En esta ronda</Insignia> : b.ninos > 0 && <Insignia color="#a16207">Falta en esta ronda</Insignia>}
+                    </p>
+                    <p className="text-xs text-tenue">
+                      {b.ninos.toLocaleString('es-DO')} niños · última jornada {b.ultima ? diaJornada(b.ultima.fecha) : 'nunca'}
+                    </p>
+                  </div>
+                  {b.proxima ? (
+                    <Link to={`/chp/jornadas/${b.proxima.id}`} className="text-sm text-tenue hover:text-tinta">
+                      Planificada: <span className="font-medium text-tinta">{diaJornada(b.proxima.fecha)}</span>
+                    </Link>
+                  ) : (
+                    puedePlanificar &&
+                    !b.enEstaRonda && (
+                      <Boton variante="secundario" className="h-8 px-3 text-xs" onClick={() => navegar(`/chp/jornadas/nueva?batey=${b.communityId}`)}>
+                        Planificar
+                      </Boton>
+                    )
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Tarjeta>
+      </div>
+    </>
+  );
+}
+
+function ListaJornadas({ jornadas }: { jornadas: JornadaChp[] }) {
+  const hoy = hoyYmd();
+  return (
+    <ul className="divide-y divide-borde">
+      {jornadas.map((j) => (
+        <li key={j.id}>
+          <Link to={`/chp/jornadas/${j.id}`} className="flex items-center gap-4 px-5 py-3 hover:bg-fondo">
+            <FechaCaja iso={j.fecha} />
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{j.community.name}</p>
+              <p className="text-xs text-tenue">
+                {j.resumen?.totales
+                  ? `${j.resumen.totales.atendidos} atendidos de ${j.resumen.totales.esperados} esperados`
+                  : j.responsable
+                    ? `Responsable: ${nombreCompleto(j.responsable)}`
+                    : 'Sin responsable'}
+              </p>
+            </div>
+            {j.fecha.slice(0, 10) === hoy && j.estado === 'PLANIFICADA' ? <Insignia color="#15803d">Hoy</Insignia> : <Insignia color={ESTADOS[j.estado].color}>{ESTADOS[j.estado].texto}</Insignia>}
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/* ───────────── /chp/jornadas/nueva y /chp/jornadas/:id/editar ───────────── */
+
+export function JornadaChpEditor() {
+  const id = Number(useParams().id ?? 0);
+  const consulta = useJornadaChp(id);
+  // El responsable por defecto (quien planifica) necesita la lista ya cargada.
+  const responsables = useResponsablesChp();
+  if ((id && consulta.isPending) || responsables.isPending) return <Cargando forma="pagina" />;
+  if (id && !consulta.data) return <Vacio titulo="Jornada no encontrada" />;
+  return <FormularioJornada jornada={consulta.data?.jornada} />;
+}
+
+type DatosForm = { communityId: string; fecha: string; responsableId: string; notas: string };
+
+function FormularioJornada({ jornada }: { jornada?: JornadaChp }) {
+  const [params] = useSearchParams();
+  const navegar = useNavigate();
+  const cliente = useQueryClient();
+  const comunidades = useComunidades();
+  const responsables = useResponsablesChp();
+  const { usuario } = useSesion();
+  const { register, handleSubmit, formState, control } = useForm<DatosForm>({
+    defaultValues: jornada
+      ? { communityId: String(jornada.communityId), fecha: jornada.fecha.slice(0, 10), responsableId: jornada.responsableId ? String(jornada.responsableId) : '', notas: jornada.notas ?? '' }
+      : { communityId: params.get('batey') ?? '', fecha: params.get('fecha') ?? '', responsableId: usuario ? String(usuario.id) : '', notas: '' },
+  });
+  const guardar = useMutation({
+    mutationFn: (d: DatosForm) => {
+      const datos = { fecha: d.fecha, responsableId: d.responsableId ? Number(d.responsableId) : null, notas: d.notas.trim() || null };
+      return jornada ? editarJornadaChp(jornada.id, datos) : crearJornadaChp({ ...datos, communityId: Number(d.communityId) });
+    },
+    onSuccess: (j) => {
+      refrescar(cliente);
+      toast.success(jornada ? 'Jornada actualizada' : `Jornada de CHP planificada en ${j.community.name}`);
+      navegar(`/chp/jornadas/${j.id}`, { replace: true });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const e = formState.errors;
+
+  return (
+    <>
+      <EncabezadoPagina
+        titulo={jornada ? `Editar jornada · ${jornada.community.name}` : 'Planificar jornada de CHP'}
+        volver={jornada ? { a: `/chp/jornadas/${jornada.id}`, texto: 'Jornada' } : { a: '/chp/jornadas', texto: 'Jornadas' }}
+      />
+      <form onSubmit={handleSubmit((d) => guardar.mutate(d))} className="max-w-2xl space-y-4">
+        <Tarjeta titulo="Jornada">
+          <div className="grid gap-4 p-5 sm:grid-cols-2">
+            <Campo etiqueta="Batey" error={e.communityId && 'Elige el batey'} className="sm:col-span-2" ayuda={jornada ? 'El batey no se cambia: cancela y planifica otra.' : undefined}>
+              <Selector
+                vacio="Elegir batey…"
+                disabled={!!jornada}
+                {...register('communityId', { required: true })}
+                opciones={(comunidades.data ?? []).filter((c) => c.isActive || c.id === jornada?.communityId).map((c) => ({ value: c.id, label: c.name }))}
+              />
+            </Campo>
+            <Campo etiqueta="Fecha" error={e.fecha && 'Elige la fecha'}>
+              <Controller
+                control={control}
+                name="fecha"
+                rules={{ required: true }}
+                render={({ field }) => <SelectorFecha min={jornada ? undefined : hoyYmd()} value={field.value} onChange={field.onChange} aria-invalid={!!e.fecha} aria-label="Fecha de la jornada" />}
+              />
+            </Campo>
+            <Campo etiqueta="Responsable" ayuda="Quienes trabajan en CHP.">
+              <Selector vacio="Sin asignar" {...register('responsableId')} opciones={(responsables.data ?? []).map((u) => ({ value: u.id, label: nombreCompleto(u) }))} />
+            </Campo>
+            <Campo etiqueta="Notas" className="sm:col-span-2" ayuda="Transporte, báscula e infantómetro, quiénes van…">
+              <AreaTexto rows={3} {...register('notas')} />
+            </Campo>
+          </div>
+        </Tarjeta>
+        <div className="flex justify-end gap-2">
+          <Boton variante="secundario" onClick={() => navegar(-1)}>
+            Cancelar
+          </Boton>
+          <Boton type="submit" cargando={guardar.isPending}>
+            {jornada ? 'Guardar' : 'Planificar'}
+          </Boton>
+        </div>
+      </form>
+    </>
+  );
+}
+
+/* ───────────── /chp/jornadas/:id ───────────── */
+
+type Filtro = 'faltan' | 'atendidos' | 'riesgo' | 'todos';
+
+export function JornadaChpDetalle() {
+  const id = Number(useParams().id);
+  const consulta = useJornadaChp(id);
+  if (consulta.isPending) return <Cargando forma="pagina" />;
+  if (consulta.isError) return <ErrorCarga error={consulta.error} />;
+  return <Detalle d={consulta.data} />;
+}
+
+function Detalle({ d }: { d: DetalleJornadaChp }) {
+  const j = d.jornada;
+  const navegar = useNavigate();
+  const cliente = useQueryClient();
+  const confirmar = useConfirmar();
+  const { tiene } = useSesion();
+  const enLinea = useEnLinea();
+  const pendientes = usePendientes();
+  const [filtro, setFiltro] = useState<Filtro>('faltan');
+  const [buscar, setBuscar] = useState('');
+  const [descarga, setDescarga] = useState<string | null>(null);
+  const fechaJ = j.fecha.slice(0, 10);
+  const hoy = hoyYmd();
+  const abierta = j.estado === 'PLANIFICADA';
+  const yaLlego = fechaJ <= hoy;
+  const puedeRegistrar = tiene('chp.registrar') && abierta && yaLlego;
+  const puedePlanificar = tiene('chp.jornadas') && abierta;
+  const aqui = `/chp/jornadas/${j.id}`;
+
+  // Lo registrado en este dispositivo que todavía no llegó al servidor, para que la lista lo refleje.
+  const enCola = new Map<number, 'control' | 'no-vino' | 'quitar'>();
+  for (const p of pendientes) {
+    if (p.error) continue;
+    const c = p.cuerpo as (DatosControl & { fecha?: string }) | undefined;
+    if (p.tipo === 'chp-control' && c?.ninoId && (c.fecha ?? hoy).slice(0, 10) === fechaJ) enCola.set(c.ninoId, 'control');
+    const m = p.ruta.match(/^\/chp\/ninos\/(\d+)\/no-vino/);
+    if (m && p.tipo === 'chp-no-vino' && (c?.fecha ?? '').slice(0, 10) === fechaJ) enCola.set(Number(m[1]), 'no-vino');
+    if (m && p.tipo === 'chp-quitar-no-vino' && p.ruta.endsWith(fechaJ)) enCola.set(Number(m[1]), 'quitar');
+  }
+  const estado = (n: NinoDeJornada) => {
+    const cola = enCola.get(n.id);
+    if (n.atendido || cola === 'control') return 'atendido';
+    if (cola === 'quitar') return 'falta';
+    if (n.noVino || cola === 'no-vino') return 'no-vino';
+    return n.esperado ? 'falta' : 'ya-vino';
+  };
+
+  const visibles = d.ninos
+    .filter((n) => {
+      const e = estado(n);
+      if (filtro === 'faltan') return e === 'falta' || e === 'no-vino';
+      if (filtro === 'atendidos') return e === 'atendido';
+      if (filtro === 'riesgo') return n.enRiesgo || (n.atendido?.gravedad ?? 0) >= 2;
+      return true;
+    })
+    .filter((n) => coincide(buscar, { firstName: n.nombre, lastName: n.apellido, patientCode: n.codigo, address: n.direccion }));
+
+  const cerrar = useMutation({
+    mutationFn: () => cerrarJornadaChp(j.id),
+    onSuccess: () => {
+      refrescar(cliente);
+      toast.success('Jornada cerrada: el resumen queda guardado');
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const cancelar = useMutation({
+    mutationFn: () => cancelarJornadaChp(j.id),
+    onSuccess: () => {
+      refrescar(cliente);
+      toast.success('Jornada cancelada');
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const descargar = async () => {
+    setDescarga('…');
+    try {
+      await cliente.fetchQuery({ queryKey: ['chp-jornada', j.id], queryFn: () => obtenerJornadaChp(j.id), staleTime: 0 });
+      const n = await descargarNinosDeBatey(cliente, j.communityId, (h, t) => setDescarga(`${h}/${t}`));
+      toast.success(`Listo: la jornada y ${n} niños quedan en este dispositivo para trabajar sin internet.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'No se pudo descargar');
+    } finally {
+      setDescarga(null);
+    }
+  };
+
+  const pedirCierre = async () => {
+    const faltan = d.ninos.filter((n) => estado(n) === 'falta').length;
+    const ok = await confirmar({
+      titulo: `¿Cerrar la jornada de ${j.community.name}?`,
+      mensaje: (
+        <>
+          <p>La lista y las cifras quedan guardadas tal como están ahora.</p>
+          {faltan > 0 && <p className="mt-2">{faltan === 1 ? 'Un niño esperado sigue' : `${faltan} niños esperados siguen`} sin control ni «No vino».</p>}
+          {enCola.size > 0 && <p className="mt-2 font-medium text-amber-700">Hay registros de este dispositivo que todavía no se han enviado: espera a que se envíen antes de cerrar.</p>}
+        </>
+      ),
+      confirmar: 'Cerrar jornada',
+      peligro: false,
+    });
+    if (ok) cerrar.mutate();
+  };
+
+  return (
+    <>
+      <EncabezadoPagina
+        titulo={`${j.community.name} · CHP`}
+        descripcion={
+          <>
+            {diaJornada(j.fecha, true)} · <span style={{ color: ESTADOS[j.estado].color }}>{ESTADOS[j.estado].texto}</span>
+            {j.responsable && ` · Responsable: ${nombreCompleto(j.responsable)}`}
+            {j.cerradaEn && ` · Cerrada ${fechaYHora(j.cerradaEn)}${j.cerradaPor ? ` por ${j.cerradaPor}` : ''}`}
+          </>
+        }
+        volver={{ a: '/chp/jornadas', texto: 'Jornadas' }}
+        acciones={
+          <>
+            {abierta && (
+              <Boton variante="secundario" icono={<CloudDownload className="size-4" />} onClick={descargar} cargando={!!descarga} disabled={!enLinea}>
+                {descarga ? `Descargando ${descarga}` : 'Descargar'}
+              </Boton>
+            )}
+            {puedePlanificar && (
+              <Boton variante="secundario" icono={<Pencil className="size-4" />} onClick={() => navegar(`/chp/jornadas/${j.id}/editar`)}>
+                Editar
+              </Boton>
+            )}
+            {puedePlanificar && !yaLlego && (
+              <Boton
+                variante="secundario"
+                icono={<XCircle className="size-4" />}
+                cargando={cancelar.isPending}
+                onClick={async () => (await confirmar({ titulo: '¿Cancelar la jornada?', mensaje: 'Queda en el historial como cancelada.', confirmar: 'Cancelar jornada' })) && cancelar.mutate()}
+              >
+                Cancelar
+              </Boton>
+            )}
+            {puedeRegistrar && (
+              <Boton variante="secundario" icono={<UserPlus className="size-4" />} onClick={() => navegar(`/chp/ninos/nuevo?batey=${j.communityId}&volver=${encodeURIComponent(aqui)}&fecha=${fechaJ}`)}>
+                Niño nuevo
+              </Boton>
+            )}
+            {puedeRegistrar && (
+              <Boton icono={<Lock className="size-4" />} cargando={cerrar.isPending} disabled={!enLinea} onClick={pedirCierre}>
+                Cerrar jornada
+              </Boton>
+            )}
+          </>
+        }
+      />
+
+      {j.notas && <p className="mb-4 rounded-xl border border-borde bg-superficie px-4 py-3 text-sm whitespace-pre-line">{j.notas}</p>}
+      {abierta && !yaLlego && <p className="mb-4 rounded-xl border border-borde bg-black/[0.03] px-4 py-3 text-sm">La jornada todavía no ha llegado: así está la lista hoy. Los controles se registran ese día.</p>}
+
+      <Cifras t={d.totales} />
+
+      <Tarjeta className="mt-4">
+        <div className="flex flex-wrap items-center gap-3 border-b border-borde p-4">
+          <Segmentos
+            etiqueta="Mostrar"
+            className="w-full sm:w-auto sm:min-w-[32rem]"
+            valor={filtro}
+            alCambiar={setFiltro}
+            opciones={[
+              { value: 'faltan', label: `Faltan (${d.ninos.filter((n) => ['falta', 'no-vino'].includes(estado(n))).length})` },
+              { value: 'atendidos', label: `Atendidos (${d.ninos.filter((n) => estado(n) === 'atendido').length})` },
+              { value: 'riesgo', label: 'En riesgo' },
+              { value: 'todos', label: `Todos (${d.ninos.length})` },
+            ]}
+          />
+          <div className="relative min-w-52 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-tenue" />
+            <Entrada value={buscar} onChange={(e) => setBuscar(e.target.value)} placeholder="Nombre, código o casa" className="pl-9" />
+          </div>
+        </div>
+        {visibles.length === 0 ? (
+          <Vacio titulo={filtro === 'faltan' ? 'No falta nadie' : 'Nadie en esta lista'} />
+        ) : (
+          <ul className="divide-y divide-borde">
+            {visibles.map((n) => (
+              <FilaNino key={n.id} n={n} estado={estado(n)} enCola={enCola.get(n.id)} fecha={fechaJ} puedeRegistrar={puedeRegistrar} volver={aqui} />
+            ))}
+          </ul>
+        )}
+      </Tarjeta>
+      <p className="mt-3 text-xs text-tenue">
+        Esperados: los niños de 0 a 5 años del batey que no han tenido control de jornada en esta ronda (desde el {diaJornada(d.ronda.desde)}). «En riesgo»: su control anterior salió moderado o severo.
+      </p>
+    </>
+  );
+}
+
+function Cifras({ t }: { t: TotalesJornadaChp }) {
+  const det = t.detectados;
+  const cajas = [
+    { texto: 'Esperados', valor: t.esperados, detalle: `de ${t.inscritos} niños` },
+    { texto: 'Atendidos', valor: t.atendidos, detalle: t.nuevos ? `${t.nuevos} nuevos` : undefined },
+    { texto: 'Faltan', valor: t.faltan, detalle: t.noVino ? `${t.noVino} con «No vino»` : undefined },
+    { texto: 'Casos severos', valor: det.severos, color: det.severos ? '#dc2626' : undefined },
+  ];
+  const lineas = [
+    det.agudaSevera + det.agudaModerada > 0 && `${det.agudaSevera + det.agudaModerada} desnutrición aguda (${det.agudaSevera} severa)`,
+    det.tallaBaja + det.tallaBajaSevera > 0 && `${det.tallaBaja + det.tallaBajaSevera} talla baja (${det.tallaBajaSevera} severa)`,
+    det.bajoPeso + det.bajoPesoSevero > 0 && `${det.bajoPeso + det.bajoPesoSevero} bajo peso`,
+    det.sobrepeso + det.obesidad > 0 && `${det.sobrepeso} sobrepeso y ${det.obesidad} obesidad`,
+    t.conDosis > 0 && `${t.conDosis} recibieron desparasitante, vitamina A o suplemento`,
+  ].filter(Boolean);
+  return (
+    <div className="space-y-2">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {cajas.map((c) => (
+          <div key={c.texto} className="rounded-xl border border-borde bg-superficie px-4 py-3">
+            <p className="text-xs text-tenue">{c.texto}</p>
+            <p className="tabular text-2xl font-semibold" style={{ color: c.color }}>
+              {c.valor.toLocaleString('es-DO')}
+            </p>
+            {c.detalle && <p className="text-xs text-tenue">{c.detalle}</p>}
+          </div>
+        ))}
+      </div>
+      {lineas.length > 0 && <p className="text-sm text-tenue">Detectado en esta jornada: {lineas.join(' · ')}.</p>}
+    </div>
+  );
+}
+
+function FilaNino({
+  n,
+  estado,
+  enCola,
+  fecha,
+  puedeRegistrar,
+  volver,
+}: {
+  n: NinoDeJornada;
+  estado: 'atendido' | 'no-vino' | 'falta' | 'ya-vino';
+  enCola?: 'control' | 'no-vino' | 'quitar';
+  fecha: string;
+  puedeRegistrar: boolean;
+  volver: string;
+}) {
+  const cliente = useQueryClient();
+  const navegar = useNavigate();
+  const [marcando, setMarcando] = useState(false);
+  const [motivo, setMotivo] = useState<MotivoInasistencia | ''>('');
+  const [guardando, setGuardando] = useState(false);
+
+  /** Envía, o si no hay señal lo deja en la cola del dispositivo. */
+  const enviarOGuardar = async (tipo: 'chp-no-vino' | 'chp-quitar-no-vino') => {
+    setGuardando(true);
+    const id = nuevoId();
+    const cuerpo = tipo === 'chp-no-vino' ? { fecha, motivo: (motivo || 'NO_ESTABA') as MotivoInasistencia, clienteId: id } : undefined;
+    const ruta = tipo === 'chp-no-vino' ? `/chp/ninos/${n.id}/no-vino` : `/chp/ninos/${n.id}/no-vino/${fecha}`;
+    const enCola = () =>
+      agregarPendiente({
+        id,
+        tipo,
+        ruta,
+        metodo: tipo === 'chp-no-vino' ? 'POST' : 'DELETE',
+        cuerpo,
+        resumen: { enlace: volver, paciente: `${nombreNino(n)} · ${n.codigo}`, detalle: tipo === 'chp-no-vino' ? `No vino: ${MOTIVOS_INASISTENCIA[cuerpo!.motivo]}` : 'Deshacer «No vino»' },
+      });
+    try {
+      if (!navigator.onLine) await enCola();
+      else
+        try {
+          if (cuerpo) await marcarNoVinoChp(n.id, cuerpo);
+          else await quitarNoVinoChp(n.id, fecha);
+        } catch (e) {
+          if (!esFaltaDeConexion(e)) throw e;
+          await enCola();
+        }
+      refrescar(cliente);
+      setMarcando(false);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'No se pudo guardar');
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const a = n.atendido;
+  return (
+    <li className="flex flex-wrap items-center gap-3 px-5 py-3">
+      <div className="min-w-56 flex-1">
+        <p className="flex flex-wrap items-center gap-2 font-medium">
+          <Link to={`/chp/ninos/${n.id}`} className="hover:underline">
+            {nombreNino(n)}
+          </Link>
+          {n.nuevo && <Insignia color="#2563eb">Nuevo</Insignia>}
+          {n.enRiesgo && <Insignia color={GRAVEDAD[n.gravedadAnterior ?? 2].color}>Venía {GRAVEDAD[n.gravedadAnterior ?? 2].texto.toLowerCase()}</Insignia>}
+        </p>
+        <p className="text-xs text-tenue">
+          <span className="font-mono">{n.codigo}</span> · {n.sexo === 'FEMALE' ? 'niña' : 'niño'} de {edadEnPalabras(n.edadDias)}
+          {n.tutorNombre && ` · ${n.tutorNombre}`}
+          {n.direccion && ` · Casa ${n.direccion}`}
+        </p>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {estado === 'atendido' ? (
+          a ? (
+            <>
+              <Insignia color={GRAVEDAD[a.gravedad].color}>
+                <CheckCircle2 className="size-3.5" /> {GRAVEDAD[a.gravedad].texto}
+              </Insignia>
+              {a.gravedad > 0 &&
+                diagnosticos(a).map((x) => (
+                  <span key={x.texto} className="text-xs" style={{ color: x.color }}>
+                    {x.texto}
+                  </span>
+                ))}
+            </>
+          ) : (
+            <Insignia color="#a16207">Control sin enviar</Insignia>
+          )
+        ) : estado === 'no-vino' ? (
+          <>
+            <Insignia>No vino{n.noVino ? `: ${MOTIVOS_INASISTENCIA[n.noVino.motivo].toLowerCase()}` : ''}</Insignia>
+            {enCola === 'no-vino' && <span className="text-xs text-amber-700">sin enviar</span>}
+            {puedeRegistrar && (
+              <Boton variante="fantasma" className="h-8 px-2 text-xs" icono={<Undo2 className="size-3.5" />} cargando={guardando} onClick={() => void enviarOGuardar('chp-quitar-no-vino')}>
+                Deshacer
+              </Boton>
+            )}
+          </>
+        ) : estado === 'ya-vino' ? (
+          <span className="text-xs text-tenue">Ya vino en esta ronda</span>
+        ) : (
+          <span className="text-xs text-amber-700">Falta</span>
+        )}
+
+        {puedeRegistrar && !a && enCola !== 'control' && (
+          <>
+            {estado === 'falta' &&
+              (marcando ? (
+                <div className="flex items-center gap-2">
+                  <Selector
+                    className="h-8 w-44 text-xs"
+                    vacio="Motivo…"
+                    value={motivo}
+                    onChange={(e) => setMotivo(e.target.value as MotivoInasistencia)}
+                    opciones={(Object.keys(MOTIVOS_INASISTENCIA) as MotivoInasistencia[]).map((m) => ({ value: m, label: MOTIVOS_INASISTENCIA[m] }))}
+                    aria-label="Motivo"
+                  />
+                  <Boton className="h-8 px-3 text-xs" cargando={guardando} onClick={() => void enviarOGuardar('chp-no-vino')}>
+                    Guardar
+                  </Boton>
+                  <Boton variante="fantasma" className="h-8 px-2 text-xs" onClick={() => setMarcando(false)}>
+                    ✕
+                  </Boton>
+                </div>
+              ) : (
+                <Boton variante="secundario" className="h-8 px-3 text-xs" onClick={() => setMarcando(true)}>
+                  No vino
+                </Boton>
+              ))}
+            <Boton className={cn('h-8 px-3 text-xs')} icono={<Ruler className="size-3.5" />} onClick={() => navegar(`/chp/control?nino=${n.id}&fecha=${fecha}&volver=${encodeURIComponent(volver)}`)}>
+              Control
+            </Boton>
+          </>
+        )}
+      </div>
+    </li>
+  );
+}

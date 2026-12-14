@@ -8,6 +8,7 @@ import { useCatalogoPermisos, useRoles, useUsuario, useUsuarios } from '../api/c
 import { borrarUsuario, cerrarSesionesUsuario, crearUsuario, desbloquearUsuario, editarUsuario, reenviarConfirmacion, subirFotoUsuario, type DatosUsuario } from '../api/recursos';
 import type { Usuario } from '../api/tipos';
 import { useSesion } from '../auth/sesion';
+import { DESCRIPCION_PROGRAMA, NOMBRE_PROGRAMA, permisoVale, PROGRAMAS } from '../auth/programas';
 import { useConfirmar } from '../components/confirmar';
 import { Avatar, Boton, Campo, Cargando, Casilla, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Selector, Tabla, Tarjeta, Vacio } from '../components/ui';
 import { cn, fecha, fechaYHora, nombreCompleto } from '../lib/formato';
@@ -83,7 +84,10 @@ export function Usuarios() {
                       </div>
                     </Link>
                   </td>
-                  <td className="px-5 py-3">{u.role.name}</td>
+                  <td className="px-5 py-3">
+                    {u.role.name}
+                    <p className="text-xs text-tenue">{u.role.isSystem ? 'Todos los programas' : (u.programas ?? ['HTA']).map((p) => NOMBRE_PROGRAMA[p]).join(' · ') || 'Ningún programa'}</p>
+                  </td>
                   <td className="px-5 py-3">
                     {bloqueado ? (
                       <div className="flex flex-col items-start gap-1">
@@ -219,18 +223,40 @@ function FormularioUsuario({ usuario }: { usuario?: Usuario }) {
 
   const { register, handleSubmit, formState, watch, getValues } = useForm<Datos>({
     defaultValues: usuario
-      ? { email: usuario.email, usuario: usuario.usuario ?? '', firstName: usuario.firstName, lastName: usuario.lastName, roleId: String(usuario.role.id), isActive: usuario.isActive, password: '', confirmar: '' }
-      : { email: '', usuario: '', firstName: '', lastName: '', roleId: '', isActive: true, password: '', confirmar: '' },
+      ? {
+          email: usuario.email,
+          usuario: usuario.usuario ?? '',
+          firstName: usuario.firstName,
+          lastName: usuario.lastName,
+          roleId: String(usuario.role.id),
+          isActive: usuario.isActive,
+          programas: usuario.programas ?? ['HTA'],
+          password: '',
+          confirmar: '',
+        }
+      : { email: '', usuario: '', firstName: '', lastName: '', roleId: '', isActive: true, programas: ['HTA'], password: '', confirmar: '' },
   });
   const e = formState.errors;
   // La misma regla que el servidor: primer nombre.primer apellido, sin tildes.
   const limpio = (s: string) => (s.trim().split(/\s+/)[0] ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
   const sugerencia = [limpio(watch('firstName') ?? ''), limpio(watch('lastName') ?? '')].filter(Boolean).join('.');
   const rolElegido = roles.data?.find((r) => r.id === Number(watch('roleId')));
+  const programas = [watch('programas') ?? []].flat().filter((p) => typeof p === 'string');
 
   const guardar = useMutation({
     mutationFn: ({ confirmar: _c, ...d }: Datos) => {
-      const datos: Partial<DatosUsuario> = { ...d, roleId: Number(d.roleId), firstName: d.firstName.trim(), lastName: d.lastName.trim(), email: d.email.trim(), usuario: d.usuario?.trim().toLowerCase() };
+      const datos: Partial<DatosUsuario> = {
+        ...d,
+        roleId: Number(d.roleId),
+        firstName: d.firstName.trim(),
+        lastName: d.lastName.trim(),
+        email: d.email.trim(),
+        usuario: d.usuario?.trim().toLowerCase(),
+        // Una sola casilla marcada llega como texto; ninguna, como false.
+        programas: [d.programas ?? []].flat().filter((p): p is NonNullable<DatosUsuario['programas']>[number] => typeof p === 'string'),
+      };
+      // Los propios programas no se cambian (como el rol): las casillas van deshabilitadas.
+      if (esYo) delete datos.programas;
       // Vacío al crear: el servidor lo arma con el nombre. Vacío al editar: se deja el que tenía.
       if (!datos.usuario) delete datos.usuario;
       if (!datos.password) delete datos.password; // vacío = no se cambia
@@ -318,12 +344,33 @@ function FormularioUsuario({ usuario }: { usuario?: Usuario }) {
                 <Casilla etiqueta="Activo (puede iniciar sesión)" disabled={esYo} {...register('isActive')} />
               </div>
             </div>
+            <div className="border-t border-borde px-5 py-4">
+              <p className="mb-1 text-sm font-medium">Programas en que trabaja</p>
+              <p className="mb-3 text-xs text-tenue">
+                {rolElegido?.isSystem ? 'El Administrador trabaja en todos los programas.' : 'El rol dice qué puede hacer; aquí se elige dónde. Sin un programa no ve nada de él.'}
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {PROGRAMAS.map((p) => (
+                  <label
+                    key={p}
+                    className={cn('flex cursor-pointer items-start gap-2.5 rounded-lg border border-borde p-3 text-sm', (esYo || rolElegido?.isSystem) && 'cursor-default opacity-60')}
+                  >
+                    <input type="checkbox" value={p} disabled={esYo || rolElegido?.isSystem} className="mt-0.5 size-4 rounded accent-tinta" {...register('programas')} />
+                    <span>
+                      <span className="block font-medium">{NOMBRE_PROGRAMA[p]}</span>
+                      <span className="block text-xs text-tenue">{DESCRIPCION_PROGRAMA[p]}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {esYo && <p className="mt-2 text-xs text-tenue">No puedes cambiar tus propios programas.</p>}
+            </div>
             {rolElegido && catalogo.data && (
               <div className="border-t border-borde px-5 py-4">
                 <p className="mb-3 text-xs font-medium tracking-wide text-tenue uppercase">Lo que podrá hacer como {rolElegido.name}</p>
                 <ul className="grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
                   {catalogo.data.flatMap((g) => g.permisos).map((p) => {
-                    const si = rolElegido.permissions.includes(p.clave);
+                    const si = rolElegido.isSystem || (rolElegido.permissions.includes(p.clave) && permisoVale(p.clave, programas));
                     return (
                       <li key={p.clave} className={cn('flex items-start gap-2', !si && 'text-tenue/60 line-through')}>
                         <Check className={cn('mt-0.5 size-4 shrink-0', si ? 'text-marca-600' : 'opacity-0')} />
