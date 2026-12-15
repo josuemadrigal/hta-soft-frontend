@@ -3,6 +3,7 @@ import {
   Baby,
   HeartPulse,
   Siren,
+  FileBarChart,
   Map as IconoMapa,
   Target,
   ShieldCheck,
@@ -74,6 +75,7 @@ const SECCIONES: Seccion[] = [
       { a: '/chp', texto: 'Niños', icono: Baby, permiso: 'chp.ver' },
       { a: '/chp/jornadas', texto: 'Jornadas', icono: Tent, permiso: 'chp.ver' },
       { a: '/chp/severos', texto: 'Casos severos', icono: Siren, permiso: 'chp.ver' },
+      { a: '/chp/reporte', texto: 'Reporte', icono: FileBarChart, permiso: 'chp.reportes' },
     ],
   },
   {

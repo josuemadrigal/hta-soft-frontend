@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, CheckCircle2, CloudDownload, Lock, Pencil, Ruler, Search, Tent, Undo2, UserPlus, XCircle } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, CloudDownload, Lock, MessagesSquare, Pencil, Ruler, Search, Tent, Undo2, UserPlus, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -10,6 +10,7 @@ import {
   crearJornadaChp,
   descargarNinosDeBatey,
   editarJornadaChp,
+  guardarCharlaChp,
   marcarNoVinoChp,
   obtenerJornadaChp,
   quitarNoVinoChp,
@@ -17,6 +18,7 @@ import {
   useJornadaChp,
   useJornadasChp,
   useResponsablesChp,
+  type CharlaChp,
   type DatosControl,
   type DetalleJornadaChp,
   type JornadaChp,
@@ -29,7 +31,7 @@ import { useSesion } from '../../auth/sesion';
 import { edadEnPalabras } from '../../chp/edad';
 import { diagnosticos, GRAVEDAD, nombreNino } from '../../chp/presentacion';
 import { useConfirmar } from '../../components/confirmar';
-import { AreaTexto, Boton, Campo, Cargando, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Segmentos, Selector, Tarjeta, Vacio } from '../../components/ui';
+import { AreaTexto, Boton, Campo, Cargando, Casilla, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Segmentos, Selector, Tarjeta, Vacio } from '../../components/ui';
 import { SelectorFecha } from '../../components/SelectorFecha';
 import { coincide } from '../../lib/busqueda';
 import { MOTIVOS_INASISTENCIA } from '../../lib/etiquetas';
@@ -268,6 +270,7 @@ function Detalle({ d }: { d: DetalleJornadaChp }) {
   const [filtro, setFiltro] = useState<Filtro>('faltan');
   const [buscar, setBuscar] = useState('');
   const [descarga, setDescarga] = useState<string | null>(null);
+  const [charla, setCharla] = useState<FormCharla>(FORM_CHARLA_VACIO);
   const fechaJ = j.fecha.slice(0, 10);
   const hoy = hoyYmd();
   const abierta = j.estado === 'PLANIFICADA';
@@ -305,7 +308,7 @@ function Detalle({ d }: { d: DetalleJornadaChp }) {
     .filter((n) => coincide(buscar, { firstName: n.nombre, lastName: n.apellido, patientCode: n.codigo, address: n.direccion }));
 
   const cerrar = useMutation({
-    mutationFn: () => cerrarJornadaChp(j.id),
+    mutationFn: (ch: CharlaChp | undefined) => cerrarJornadaChp(j.id, ch),
     onSuccess: () => {
       refrescar(cliente);
       toast.success('Jornada cerrada: el resumen queda guardado');
@@ -336,11 +339,17 @@ function Detalle({ d }: { d: DetalleJornadaChp }) {
 
   const pedirCierre = async () => {
     const faltan = d.ninos.filter((n) => estado(n) === 'falta').length;
+    const ch = charlaDeForm(charla, d.totales.atendidos);
+    if (ch === 'falta') {
+      toast.error('Escribe cuántos adultos participaron en la charla, o marca que no hubo charla.');
+      return;
+    }
     const ok = await confirmar({
       titulo: `¿Cerrar la jornada de ${j.community.name}?`,
       mensaje: (
         <>
           <p>La lista y las cifras quedan guardadas tal como están ahora.</p>
+          <p className="mt-2">{ch ? `Charla: ${ch.ninos} ${ch.ninos === 1 ? 'niño' : 'niños'} y ${ch.adultos} ${ch.adultos === 1 ? 'adulto' : 'adultos'}.` : 'Sin charla.'}</p>
           {faltan > 0 && <p className="mt-2">{faltan === 1 ? 'Un niño esperado sigue' : `${faltan} niños esperados siguen`} sin control ni «No vino».</p>}
           {enCola.size > 0 && <p className="mt-2 font-medium text-amber-700">Hay registros de este dispositivo que todavía no se han enviado: espera a que se envíen antes de cerrar.</p>}
         </>
@@ -348,7 +357,7 @@ function Detalle({ d }: { d: DetalleJornadaChp }) {
       confirmar: 'Cerrar jornada',
       peligro: false,
     });
-    if (ok) cerrar.mutate();
+    if (ok) cerrar.mutate(ch ?? undefined);
   };
 
   return (
@@ -403,6 +412,8 @@ function Detalle({ d }: { d: DetalleJornadaChp }) {
       {abierta && !yaLlego && <p className="mb-4 rounded-xl border border-borde bg-black/[0.03] px-4 py-3 text-sm">La jornada todavía no ha llegado: así está la lista hoy. Los controles se registran ese día.</p>}
 
       <Cifras t={d.totales} />
+      {puedeRegistrar && <CamposCharla v={charla} set={setCharla} atendidos={d.totales.atendidos} titulo="Charla de la jornada" ayuda="Se guarda al cerrar la jornada y va al reporte para el donante." />}
+      {j.estado === 'CERRADA' && <CharlaGuardada j={j} atendidos={d.totales.atendidos} puedeEditar={tiene('chp.registrar')} />}
 
       <Tarjeta className="mt-4">
         <div className="flex flex-wrap items-center gap-3 border-b border-borde p-4">
@@ -440,6 +451,116 @@ function Detalle({ d }: { d: DetalleJornadaChp }) {
   );
 }
 
+/* ───────────── Charla ───────────── */
+
+type FormCharla = { hubo: boolean; ninos: string; adultos: string; comentario: string };
+const FORM_CHARLA_VACIO: FormCharla = { hubo: true, ninos: '', adultos: '', comentario: '' };
+const formDeCharla = (c: CharlaChp | null | undefined): FormCharla =>
+  c ? { hubo: true, ninos: String(c.ninos), adultos: String(c.adultos), comentario: c.comentario ?? '' } : { ...FORM_CHARLA_VACIO, hubo: false };
+/** La charla a guardar: null si no hubo; 'falta' si hubo pero no dice cuántos adultos. Sin niños escritos, los atendidos. */
+function charlaDeForm(v: FormCharla, atendidos: number): CharlaChp | null | 'falta' {
+  if (!v.hubo) return null;
+  const entero = (t: string) => (/^\d+$/.test(t.trim()) ? Number(t.trim()) : null);
+  const adultos = entero(v.adultos);
+  if (adultos === null) return 'falta';
+  return { ninos: entero(v.ninos) ?? atendidos, adultos, comentario: v.comentario.trim() || null };
+}
+
+function CamposCharla({ v, set, atendidos, titulo, ayuda, accion }: { v: FormCharla; set: (v: FormCharla) => void; atendidos: number; titulo: string; ayuda?: string; accion?: React.ReactNode }) {
+  return (
+    <Tarjeta className="mt-4" titulo={titulo} accion={accion}>
+      <div className="grid gap-4 p-4 sm:grid-cols-[auto_8rem_8rem_1fr] sm:items-start">
+        <Casilla etiqueta="Hubo charla" checked={v.hubo} onChange={(e) => set({ ...v, hubo: e.target.checked })} className="sm:mt-8" />
+        {v.hubo && (
+          <>
+            <Campo etiqueta="Niños" ayuda={`Vacío: los atendidos (${atendidos})`}>
+              <Entrada inputMode="numeric" value={v.ninos} placeholder={String(atendidos)} onChange={(e) => set({ ...v, ninos: e.target.value.replace(/\D/g, '') })} />
+            </Campo>
+            <Campo etiqueta="Adultos">
+              <Entrada inputMode="numeric" value={v.adultos} onChange={(e) => set({ ...v, adultos: e.target.value.replace(/\D/g, '') })} />
+            </Campo>
+            <Campo etiqueta="Comentario" ayuda="Lo que se observó: participación, síntomas, mejoras… Va al reporte.">
+              <AreaTexto rows={2} maxLength={1000} value={v.comentario} onChange={(e) => set({ ...v, comentario: e.target.value })} />
+            </Campo>
+          </>
+        )}
+      </div>
+      {ayuda && <p className="px-4 pb-4 text-xs text-tenue">{ayuda}</p>}
+    </Tarjeta>
+  );
+}
+
+/** La charla de una jornada cerrada: se ve y, con permiso, se corrige. */
+function CharlaGuardada({ j, atendidos, puedeEditar }: { j: JornadaChp; atendidos: number; puedeEditar: boolean }) {
+  const cliente = useQueryClient();
+  const [editando, setEditando] = useState<FormCharla | null>(null);
+  const guardar = useMutation({
+    mutationFn: (c: CharlaChp | null) => guardarCharlaChp(j.id, c),
+    onSuccess: () => {
+      refrescar(cliente);
+      void cliente.invalidateQueries({ queryKey: ['chp-reporte'] });
+      void cliente.invalidateQueries({ queryKey: ['chp-anual'] });
+      setEditando(null);
+      toast.success('Charla guardada');
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  if (editando) {
+    const enviar = () => {
+      const c = charlaDeForm(editando, atendidos);
+      if (c === 'falta') return toast.error('Escribe cuántos adultos participaron, o marca que no hubo charla.');
+      guardar.mutate(c);
+    };
+    return (
+      <CamposCharla
+        v={editando}
+        set={setEditando}
+        atendidos={atendidos}
+        titulo="Charla de la jornada"
+        accion={
+          <div className="flex gap-2">
+            <Boton variante="secundario" onClick={() => setEditando(null)}>
+              Cancelar
+            </Boton>
+            <Boton cargando={guardar.isPending} onClick={enviar}>
+              Guardar
+            </Boton>
+          </div>
+        }
+      />
+    );
+  }
+  const c = j.charlaChp;
+  return (
+    <Tarjeta
+      className="mt-4"
+      titulo="Charla de la jornada"
+      accion={
+        puedeEditar && (
+          <Boton variante="secundario" icono={<Pencil className="size-4" />} onClick={() => setEditando(formDeCharla(c))}>
+            {c ? 'Corregir' : 'Anotar charla'}
+          </Boton>
+        )
+      }
+    >
+      <div className="flex items-start gap-3 p-4 text-sm">
+        <MessagesSquare className="mt-0.5 size-4 shrink-0 text-tenue" />
+        {c ? (
+          <div>
+            <p>
+              <span className="font-medium">{c.ninos}</span> {c.ninos === 1 ? 'niño' : 'niños'} y <span className="font-medium">{c.adultos}</span> {c.adultos === 1 ? 'adulto' : 'adultos'}
+              {c.registradaPor && <span className="text-tenue"> · anotó {c.registradaPor}</span>}
+            </p>
+            {c.comentario && <p className="mt-1 whitespace-pre-line text-tenue">{c.comentario}</p>}
+          </div>
+        ) : (
+          <p className="text-tenue">No se anotó charla en esta jornada.</p>
+        )}
+      </div>
+    </Tarjeta>
+  );
+}
+
 function Cifras({ t }: { t: TotalesJornadaChp }) {
   const det = t.detectados;
   const cajas = [
@@ -453,7 +574,7 @@ function Cifras({ t }: { t: TotalesJornadaChp }) {
     det.tallaBaja + det.tallaBajaSevera > 0 && `${det.tallaBaja + det.tallaBajaSevera} talla baja (${det.tallaBajaSevera} severa)`,
     det.bajoPeso + det.bajoPesoSevero > 0 && `${det.bajoPeso + det.bajoPesoSevero} bajo peso`,
     det.sobrepeso + det.obesidad > 0 && `${det.sobrepeso} sobrepeso y ${det.obesidad} obesidad`,
-    t.conDosis > 0 && `${t.conDosis} recibieron desparasitante, vitamina A o suplemento`,
+    t.conDosis > 0 && `${t.conDosis} ${t.conDosis === 1 ? 'recibió' : 'recibieron'} alguna dosis (desparasitante, vitamina A, multivitamina o asistencia especial)`,
   ].filter(Boolean);
   return (
     <div className="space-y-2">

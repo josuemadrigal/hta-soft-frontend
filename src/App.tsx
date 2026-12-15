@@ -54,6 +54,7 @@ import { FichaNino } from './pages/chp/FichaNino';
 import { Control } from './pages/chp/Control';
 import { Severos } from './pages/chp/Severos';
 import { JornadaChpDetalle, JornadaChpEditor, JornadasChp } from './pages/chp/Jornadas';
+import { AnioChpEditor, NinosDeCifraChp, ReporteChp } from './pages/chp/Reporte';
 import { Inicio } from './pages/Inicio';
 
 function Protegida({ children }: { children: ReactNode }) {
@@ -93,6 +94,9 @@ export function App() {
         <Route path="chp/jornadas/nueva" element={<ConPermiso permiso="chp.jornadas"><JornadaChpEditor /></ConPermiso>} />
         <Route path="chp/jornadas/:id" element={<ConPermiso permiso="chp.ver"><JornadaChpDetalle /></ConPermiso>} />
         <Route path="chp/jornadas/:id/editar" element={<ConPermiso permiso="chp.jornadas"><JornadaChpEditor /></ConPermiso>} />
+        <Route path="chp/reporte" element={<ConPermiso permiso="chp.reportes"><ReporteChp /></ConPermiso>} />
+        <Route path="chp/reporte/ninos" element={<ConPermiso permiso="chp.reportes"><NinosDeCifraChp /></ConPermiso>} />
+        <Route path="chp/reporte/anio/:anio" element={<ConPermiso permiso="chp.metas"><AnioChpEditor /></ConPermiso>} />
         <Route path="sincronizacion" element={<Sincronizacion />} />
         <Route path="cuenta" element={<MiCuenta />} />
         <Route path="jornada" element={<ConPermiso permiso="visitas.registrar"><Jornada /></ConPermiso>} />

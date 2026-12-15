@@ -99,7 +99,7 @@ export type Medicamento = {
 };
 
 export type OrigenLote = 'DONACION' | 'COMPRA' | 'INICIAL' | 'AJUSTE';
-export type UsoChp = 'DESPARASITANTE' | 'VITAMINA_A' | 'SUPLEMENTO';
+export type UsoChp = 'DESPARASITANTE' | 'VITAMINA_A' | 'MULTIVITAMINA' | 'SUPLEMENTO';
 
 export type Lote = {
   id: number;

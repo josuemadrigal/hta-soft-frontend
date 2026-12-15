@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, type QueryClient } from '@tanstack/react-query';
-import { api, enviar } from './client';
+import { api, descargar, enviar } from './client';
 import type { Jornada, MotivoInasistencia, Paginado, UsoChp } from './tipos';
 
 /**
@@ -39,7 +39,8 @@ export const MOTIVOS_BAJA: Record<MotivoBaja, string> = {
 export const USOS: Record<UsoChp, string> = {
   DESPARASITANTE: 'Desparasitante',
   VITAMINA_A: 'Vitamina A',
-  SUPLEMENTO: 'Suplemento',
+  MULTIVITAMINA: 'Multivitamina (30 días)',
+  SUPLEMENTO: 'Asistencia especial',
 };
 
 export type ControlChp = {
@@ -285,7 +286,8 @@ export async function descargarNinosDeBatey(cliente: QueryClient, communityId: n
 
 /* ───────────── Jornadas de CHP ───────────── */
 
-export type JornadaChp = Omit<Jornada, 'resumen'> & { programa: 'CHP'; resumen: { totales: TotalesJornadaChp } | null };
+export type CharlaChp = { ninos: number; adultos: number; comentario?: string | null; registradaPor?: string | null };
+export type JornadaChp = Omit<Jornada, 'resumen'> & { programa: 'CHP'; resumen: { totales: TotalesJornadaChp } | null; charlaChp?: CharlaChp | null };
 export type TotalesJornadaChp = {
   inscritos: number;
   esperados: number;
@@ -348,7 +350,9 @@ export const responsablesChp = () => api<{ id: number; firstName: string; lastNa
 export const crearJornadaChp = (d: DatosJornadaChp) => enviar<JornadaChp>('/chp/jornadas', 'POST', d);
 export const editarJornadaChp = (id: number, d: DatosJornadaChp) => enviar<JornadaChp>(`/chp/jornadas/${id}`, 'PATCH', d);
 export const cancelarJornadaChp = (id: number) => enviar<JornadaChp>(`/chp/jornadas/${id}/cancelar`, 'POST');
-export const cerrarJornadaChp = (id: number) => enviar<JornadaChp>(`/chp/jornadas/${id}/cerrar`, 'POST');
+export const cerrarJornadaChp = (id: number, charla?: CharlaChp) => enviar<JornadaChp>(`/chp/jornadas/${id}/cerrar`, 'POST', { charla });
+export const guardarCharlaChp = (id: number, charla: CharlaChp | null) =>
+  charla ? enviar<JornadaChp>(`/chp/jornadas/${id}/charla`, 'PUT', charla) : enviar<JornadaChp>(`/chp/jornadas/${id}/charla`, 'DELETE');
 export type DatosNoVinoChp = { fecha: string; motivo: MotivoInasistencia; nota?: string; clienteId?: string };
 export const marcarNoVinoChp = (ninoId: number, d: DatosNoVinoChp) => enviar<unknown>(`/chp/ninos/${ninoId}/no-vino`, 'POST', d);
 export const quitarNoVinoChp = (ninoId: number, fecha: string) => enviar<unknown>(`/chp/ninos/${ninoId}/no-vino/${fecha}`, 'DELETE');
@@ -357,3 +361,72 @@ export const useJornadasChp = (f: FiltroJornadasChp = {}) => useQuery({ queryKey
 export const useJornadaChp = (id: number) => useQuery({ queryKey: ['chp-jornada', id], queryFn: () => obtenerJornadaChp(id), enabled: id > 0 });
 export const useBateyesChp = () => useQuery({ queryKey: ['chp-bateyes'], queryFn: bateyesChp });
 export const useResponsablesChp = () => useQuery({ queryKey: ['chp-responsables'], queryFn: responsablesChp });
+
+/* ───────────── Reporte de CHP para el donante ───────────── */
+
+/** Las cifras del reporte, en el orden del reporte que se envía. */
+export const CIFRAS_NINOS = ['evaluados', 'desnutridos', 'mejoraron', 'asistencia', 'mejoraronAsistencia', 'noMejoraronAsistencia', 'multivitamina', 'desparasitante', 'vitaminaA'] as const;
+export type CifraNinosChp = (typeof CIFRAS_NINOS)[number];
+export type CifrasChp = Record<CifraNinosChp, number> & { charlas: number; charlaNinos: number; charlaAdultos: number };
+export type ClaveCifraChp = keyof CifrasChp;
+export const CLAVES_CIFRAS: ClaveCifraChp[] = [...CIFRAS_NINOS, 'charlas', 'charlaNinos', 'charlaAdultos'];
+
+/** Nombre en español y el texto de la fila del reporte en inglés. */
+export const CIFRAS: Record<ClaveCifraChp, { nombre: string; ingles: string; ayuda?: string }> = {
+  evaluados: { nombre: 'Niños evaluados', ingles: '# of children evaluated' },
+  desnutridos: { nombre: 'Desnutridos', ingles: '# of malnourished children', ayuda: 'Su último control del período: desnutrición moderada o severa (aguda, crónica o bajo peso). El sobrepeso no cuenta.' },
+  mejoraron: { nombre: 'Desnutridos que mejoraron', ingles: '# of malnourished children to show improvement', ayuda: 'Tenían desnutrición en el control anterior y en el último bajó el grado.' },
+  asistencia: { nombre: 'Recibieron asistencia especial', ingles: '# of children to receive special assistance' },
+  mejoraronAsistencia: { nombre: 'Mejoraron con la asistencia', ingles: '# of children to improve from special assistance', ayuda: 'Recibieron asistencia entre su control anterior y el último, y bajó el grado de desnutrición.' },
+  noMejoraronAsistencia: { nombre: 'No mejoraron o empeoraron con la asistencia', ingles: '# of children who did not improve/worsened after special assistance' },
+  multivitamina: { nombre: 'Recibieron multivitamina (30 días)', ingles: '# of children to receive 30 days of vitamins' },
+  desparasitante: { nombre: 'Recibieron desparasitante', ingles: '# of children to receive piperazine' },
+  vitaminaA: { nombre: 'Recibieron vitamina A', ingles: '(no va en el reporte)' },
+  charlas: { nombre: 'Charlas', ingles: '# of charlas covered by this grant' },
+  charlaNinos: { nombre: 'Niños en las charlas', ingles: '# of children participating in charlas' },
+  charlaAdultos: { nombre: 'Adultos en las charlas', ingles: '# of adults participating in charlas' },
+};
+
+export type PeriodoChp = { desde: string; hasta: string };
+export type CharlaDeReporte = { jornadaId: number; fecha: string; communityId: number; batey: string; ninos: number; adultos: number; comentario: string | null };
+export type ReporteChp = {
+  periodo: PeriodoChp;
+  totales: CifrasChp;
+  bateyes: { communityId: number; batey: string; fechas: string[]; cifras: CifrasChp }[];
+  charlas: CharlaDeReporte[];
+};
+export type AnualChp = {
+  anio: number;
+  periodos: PeriodoChp[];
+  metas: Partial<Record<ClaveCifraChp, number>>;
+  metasGuardadas: boolean;
+  anterior: { periodo: PeriodoChp; cifras: CifrasChp } | null;
+  trimestres: { periodo: PeriodoChp; cifras: CifrasChp | null }[];
+  alAnio: { periodo: PeriodoChp; cifras: CifrasChp } | null;
+};
+export type AnioChp = { anio: number; periodos: PeriodoChp[]; metas: Partial<Record<ClaveCifraChp, number>>; guardado: boolean; updatedAt: string | null; updatedBy: string | null };
+export type NinoDeCifra = {
+  id: number;
+  codigo: string;
+  nombre: string;
+  apellido: string;
+  sexo: 'MALE' | 'FEMALE';
+  communityId: number;
+  batey: string;
+  ultimoControl: { id: number; fecha: string; tipo: TipoControl; nivel: number; gravedad: number } | null;
+  edadDias: number | null;
+  controlAnterior: { fecha: string; nivel: number } | null;
+};
+
+export const reporteChp = (p: PeriodoChp) => api<ReporteChp>(`/chp/reportes?${consulta(p)}`);
+export const anualChp = (anio: number) => api<AnualChp>(`/chp/reportes/anual/${anio}`);
+export const anioChp = (anio: number) => api<AnioChp>(`/chp/reportes/anio/${anio}`);
+export const guardarAnioChp = (anio: number, d: { periodos: PeriodoChp[]; metas: Partial<Record<ClaveCifraChp, number | null>> }) => enviar<unknown>(`/chp/reportes/anio/${anio}`, 'PUT', d);
+export const ninosDeCifraChp = (p: PeriodoChp & { cifra: CifraNinosChp; communityId?: number }) => api<NinoDeCifra[]>(`/chp/reportes/ninos?${consulta(p)}`);
+export const descargarWordChp = (anio: number, trimestre: number) => descargar(`/chp/reportes/word?anio=${anio}&trimestre=${trimestre}`, `CHP-reporte-${anio}-T${trimestre}.docx`);
+
+export const useReporteChp = (p: PeriodoChp | null) => useQuery({ queryKey: ['chp-reporte', p], queryFn: () => reporteChp(p!), enabled: !!p, placeholderData: keepPreviousData });
+export const useAnualChp = (anio: number) => useQuery({ queryKey: ['chp-anual', anio], queryFn: () => anualChp(anio), placeholderData: keepPreviousData });
+export const useAnioChp = (anio: number) => useQuery({ queryKey: ['chp-anio', anio], queryFn: () => anioChp(anio) });
+export const useNinosDeCifraChp = (p: (PeriodoChp & { cifra: CifraNinosChp; communityId?: number }) | null) =>
+  useQuery({ queryKey: ['chp-cifra', p], queryFn: () => ninosDeCifraChp(p!), enabled: !!p });
