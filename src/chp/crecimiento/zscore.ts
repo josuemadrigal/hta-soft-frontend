@@ -7,7 +7,10 @@
  * (github.com/WorldHealthOrganization/anthro, R/z-score*.R):
  * - edad en días enteros; válido de 0 a 1826 días (menos de 60 meses);
  * - talla: hasta 730 días se mide acostado (longitud), desde 731 de pie. Si se midió de la otra forma
- *   se corrige ±0,7 cm. De pie antes de los 9 meses no se acepta: se toma como sin posición, sin corregir;
+ *   se corrige ±0,7 cm, a cualquier edad (también de pie antes de los 9 meses, como hace WHO Anthro de escritorio;
+ *   el paquete de R no corrige ese caso, pero la fundación compara con Anthro escritorio: 13 221 visitas de su
+ *   histórico coinciden así);
+ * - Anthro escritorio calcula hasta 1856 días; aquí se para en 1826 porque CHP termina a los 5 años;
  * - peso/talla: tabla de longitud (45–110 cm) hasta 730 días y de talla (65–120 cm) desde 731, con
  *   interpolación lineal entre filas de 0,1 cm;
  * - fórmula LMS z = ((X/M)^L − 1)/(L·S). Peso/edad, peso/talla, IMC/edad y braquial/edad usan además la
@@ -60,10 +63,8 @@ export const DIAS_POR_MES = 30.4375;
 export const EDAD_MAXIMA_DIAS = 1826;
 /** Desde aquí se mide de pie (24 meses). */
 const DIAS_DE_PIE = 731;
-/** De pie antes de los 9 meses no se acepta. */
-const MESES_MINIMO_DE_PIE = 9;
 /** Versión de las tablas y reglas: se guarda con cada resultado por si algún día cambian. */
-export const VERSION_CALCULO = 'oms-2006/anthro-1';
+export const VERSION_CALCULO = 'oms-2006/anthro-2';
 
 type Tabla = { inicio: number; paso: number; M: number[][]; F: number[][] };
 const TABLAS = (LMS as { tablas: Record<string, Tabla> }).tablas;
@@ -177,14 +178,7 @@ export function calcularCrecimiento(m: Medicion): ResultadoCrecimiento {
       'Tiene 5 años o más: los patrones de la OMS para menores de 5 años no aplican.',
     );
 
-  // Posición: de pie antes de los 9 meses no vale (se toma como sin dato, como hace WHO Anthro).
-  let posicion = m.posicion ?? null;
-  if (posicion === 'DE_PIE' && dias / DIAS_POR_MES < MESES_MINIMO_DE_PIE) {
-    posicion = null;
-    avisos.push(
-      'Antes de los 9 meses se mide acostado: la talla de pie no se corrigió.',
-    );
-  }
+  const posicion = m.posicion ?? null;
   let talla: number | null = positivo(m.tallaCm) ? m.tallaCm : null;
   if (talla !== null && dias < DIAS_DE_PIE && posicion === 'DE_PIE') {
     talla = limpiar(talla + 0.7);
