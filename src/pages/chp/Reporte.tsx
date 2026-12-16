@@ -49,6 +49,10 @@ const seAbre = (p: PeriodoChp, k: string, cortes: { inicioApp: string; inicioDos
 const AVISO_HISTORICO = (c: { inicioApp: string; inicioDosisApp: string }) =>
   `Antes del ${fechaDia(c.inicioApp)} las cifras salen del formulario «CHP Cantidad Diaria», y la vitamina, el desparasitante, la asistencia y las charlas hasta el ${fechaDia(c.inicioDosisApp)} (Anthro no guardaba dosis). Son totales por batey y día (un niño visto dos veces cuenta dos) y no se pueden abrir.`;
 
+/** Cifras que por el momento no se muestran (la fundación las pidió quitar; siguen en el Word). */
+const OCULTAS: readonly string[] = ['mejoraronAsistencia', 'noMejoraronAsistencia', 'vitaminaA', 'charlaAdultos'];
+const VISIBLES = CLAVES_CIFRAS.filter((k) => !OCULTAS.includes(k));
+
 const enlaceCifra = (p: PeriodoChp, cifra: CifraNinosChp, communityId?: number) =>
   `/chp/reporte/ninos?${new URLSearchParams({ desde: p.desde, hasta: p.hasta, cifra, ...(communityId !== undefined && { communityId: String(communityId) }) })}`;
 
@@ -175,7 +179,7 @@ function TablaAnio({ a }: { a: NonNullable<ReturnType<typeof useAnualChp>['data'
           ...columnas.slice(1).map((c) => ({ texto: c.titulo as string, className: 'text-right' })),
         ]}
       >
-        {CLAVES_CIFRAS.map((k) => (
+        {VISIBLES.map((k) => (
           <tr key={k}>
             <td className="px-5 py-2.5">
               <p className={cn(k === 'vitaminaA' && 'text-tenue')}>{CIFRAS[k].nombre}</p>
@@ -194,14 +198,14 @@ function TablaAnio({ a }: { a: NonNullable<ReturnType<typeof useAnualChp>['data'
         ))}
       </Tabla>
       <p className="px-5 pb-4 text-xs text-tenue">
-        «Hasta hoy» cuenta cada niño una vez aunque haya venido en varios trimestres. La vitamina A se muestra aquí pero no va en el reporte del donante.
+        «Hasta hoy» cuenta cada niño una vez aunque haya venido en varios trimestres.
         {columnas.some((c) => c.periodo && !seAbre(c.periodo, 'multivitamina', a)) && <> {AVISO_HISTORICO(a)}</>}
       </p>
     </Tarjeta>
   );
 }
 
-const COLUMNAS_BATEY: CifraNinosChp[] = ['evaluados', 'desnutridos', 'mejoraron', 'asistencia', 'mejoraronAsistencia', 'noMejoraronAsistencia', 'multivitamina', 'desparasitante'];
+const COLUMNAS_BATEY: CifraNinosChp[] = ['evaluados', 'desnutridos', 'mejoraron', 'asistencia', 'multivitamina', 'desparasitante'];
 const TITULOS_BATEY: Record<string, string> = {
   evaluados: 'Evaluados',
   desnutridos: 'Desnutridos',
@@ -286,7 +290,7 @@ function Definiciones() {
       <p className="mb-1 font-medium text-tinta">Cómo se cuenta</p>
       <ul className="list-disc space-y-0.5 pl-4">
         <li>Evaluados: niños con al menos un control (jornada o seguimiento) en el período. El batey es el de su ficha.</li>
-        {CLAVES_CIFRAS.filter((k) => CIFRAS[k].ayuda).map((k) => (
+        {VISIBLES.filter((k) => CIFRAS[k].ayuda).map((k) => (
           <li key={k}>
             {CIFRAS[k].nombre}: {CIFRAS[k].ayuda!.charAt(0).toLowerCase() + CIFRAS[k].ayuda!.slice(1)}
           </li>
@@ -441,7 +445,7 @@ function FormularioAnio({ inicial }: { inicial: NonNullable<ReturnType<typeof us
         </Tarjeta>
         <Tarjeta titulo={`Metas ${inicial.anio} (Anticipated)`}>
           <div className="grid gap-3 p-4 sm:grid-cols-2">
-            {CLAVES_CIFRAS.filter((k) => k !== 'vitaminaA').map((k) => (
+            {VISIBLES.map((k) => (
               <Campo key={k} etiqueta={CIFRAS[k].nombre}>
                 <Entrada inputMode="numeric" value={metas[k] ?? ''} placeholder="—" onChange={(e) => setMetas({ ...metas, [k]: e.target.value.replace(/\D/g, '') })} />
               </Campo>
