@@ -27,7 +27,7 @@ import { colorZ, diagnosticos, GRAVEDAD, nombreNino, textoZ } from '../../chp/pr
 import { useConfirmar } from '../../components/confirmar';
 import { EJE, TOOLTIP } from '../../components/graficas';
 import { Boton, Cargando, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Segmentos, Selector, Tabla, Tarjeta, Vacio } from '../../components/ui';
-import { cn, fechaDia } from '../../lib/formato';
+import { fechaDia } from '../../lib/formato';
 
 type Curva = 'pesoEdad' | 'tallaEdad' | 'imcEdad' | 'cefalicoEdad';
 const CURVAS: {
@@ -271,22 +271,6 @@ function Contenido({ n }: { n: Ficha }) {
         </div>
 
         <aside className="space-y-4">
-          {activo && n.sugerencias.length > 0 && (
-            <Tarjeta titulo="Le toca hoy">
-              <ul className="divide-y divide-borde text-sm">
-                {n.sugerencias.map((s) => (
-                  <li key={s.uso} className="px-5 py-2.5">
-                    <span className={cn('font-medium', !s.toca && 'text-tenue')}>
-                      {USOS[s.uso]}
-                      {s.dosisTexto && ` ${s.dosisTexto}`}
-                    </span>
-                    <span className="block text-xs text-tenue">{s.motivo}</span>
-                  </li>
-                ))}
-              </ul>
-            </Tarjeta>
-          )}
-
           <Tarjeta titulo="Datos">
             <dl className="space-y-2.5 p-5 text-sm">
               <Fila etiqueta="Nacimiento" valor={`${fechaDia(n.fechaNacimiento)} · ${FUENTES[n.fuenteFecha].toLowerCase()}`} />
