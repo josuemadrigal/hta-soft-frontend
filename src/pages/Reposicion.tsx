@@ -3,7 +3,7 @@ import { ClipboardPlus, PackagePlus, Plus, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
-import { useMedicamentos, usePaciente } from '../api/consultas';
+import { useMedicamentosHta, usePaciente } from '../api/consultas';
 import { entregasDelPaciente, registrarReposicion } from '../api/recursos';
 import type { MotivoReposicion, RecibioEntrega } from '../api/tipos';
 import { AreaTexto, Boton, Campo, Cargando, EncabezadoPagina, Entrada, ErrorCarga, Selector, Tarjeta, Vacio } from '../components/ui';
@@ -23,7 +23,7 @@ export function Reposicion() {
   const id = Number(useParams().id);
   const paciente = usePaciente(id);
   const datos = useQuery({ queryKey: ['entregas', 'paciente', id], queryFn: () => entregasDelPaciente(id) });
-  const medicamentos = useMedicamentos();
+  const medicamentos = useMedicamentosHta();
   const navegar = useNavigate();
   const cliente = useQueryClient();
 

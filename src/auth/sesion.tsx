@@ -7,11 +7,14 @@ import { useConfiguracion } from '../api/consultas';
 import { toast } from 'sonner';
 import { borrarDatosGuardados } from '../offline/datos';
 import { sincronizar } from '../offline/cola';
+import { permisoVale, PROGRAMAS, type Programa } from './programas';
 
 type ContextoSesion = {
   usuario: Usuario | null;
-  /** Lo que el rol del usuario le permite; el backend aplica lo mismo con 403. */
+  /** Lo que el rol del usuario le permite en sus programas; el backend aplica lo mismo con 403. */
   tiene: (...permisos: string[]) => boolean;
+  /** Los programas en que trabaja (el Administrador, en todos). */
+  programas: Programa[];
   entrar: (email: string, password: string) => Promise<void>;
   salir: () => void;
   /** Tras editar el propio perfil (foto, nombre) para que la barra lateral lo refleje. */
@@ -140,7 +143,9 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       usuario,
       // El Administrador lo tiene todo; una sesión guardada antes de los roles (role como texto) no tiene nada hasta refrescarse.
       tiene: (...permisos) =>
-        typeof usuario?.role === 'object' && (usuario.role.isSystem || permisos.every((p) => usuario.role.permissions?.includes(p))),
+        typeof usuario?.role === 'object' &&
+        (usuario.role.isSystem || permisos.every((p) => usuario.role.permissions?.includes(p) && permisoVale(p, usuario.programas))),
+      programas: usuario?.role?.isSystem ? PROGRAMAS : (usuario?.programas ?? ['HTA']),
       async entrar(email, password) {
         const sesion = await iniciarSesion(email, password);
         if (!sesion.user.isActive) throw new Error('Este usuario está desactivado.');

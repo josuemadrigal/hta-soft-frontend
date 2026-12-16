@@ -8,7 +8,8 @@ import { useAlertasInventario, useConsumoMedicamentos, useMedicamento, useMedica
 import { crearMedicamento, editarMedicamento, type DatosMedicamento } from '../api/recursos';
 import type { Medicamento } from '../api/tipos';
 import { useSesion } from '../auth/sesion';
-import { Boton, Campo, Cargando, Casilla, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Segmentos, Tabla, Tarjeta, Vacio } from '../components/ui';
+import { NOMBRE_PROGRAMA, PROGRAMAS } from '../auth/programas';
+import { Boton, Campo, Cargando, Casilla, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Segmentos, Selector, Tabla, Tarjeta, Vacio } from '../components/ui';
 import { descargarCsv } from '../lib/copiar';
 import { cn, diasHasta, fechaDia } from '../lib/formato';
 import { enlaceResumen } from '../lib/cifras';
@@ -281,14 +282,24 @@ export function MedicamentoEditor() {
 function FormularioMedicamento({ medicamento }: { medicamento?: Medicamento }) {
   const cliente = useQueryClient();
   const navegar = useNavigate();
-  const { register, handleSubmit, formState } = useForm<DatosMedicamento>({
+  const { register, handleSubmit, formState, watch } = useForm<DatosMedicamento>({
     defaultValues: medicamento
-      ? { name: medicamento.name, concentration: medicamento.concentration, stockMinimo: medicamento.stockMinimo, activo: medicamento.activo }
-      : { name: '', concentration: '', stockMinimo: 20, activo: true },
+      ? {
+          name: medicamento.name,
+          concentration: medicamento.concentration,
+          stockMinimo: medicamento.stockMinimo,
+          activo: medicamento.activo,
+          programas: medicamento.programas ?? ['HTA'],
+          usoChp: medicamento.usoChp ?? null,
+        }
+      : { name: '', concentration: '', stockMinimo: 20, activo: true, programas: ['HTA'], usoChp: null },
   });
+  const deChp = [watch('programas') ?? []].flat().includes('CHP');
   const guardar = useMutation({
     mutationFn: (d: DatosMedicamento) => {
-      const datos = { ...d, name: d.name.trim(), concentration: d.concentration.trim(), stockMinimo: Number(d.stockMinimo) };
+      // Una sola casilla marcada llega como texto, no como lista.
+      const programas = [d.programas ?? []].flat().filter((p): p is 'HTA' | 'CHP' => typeof p === 'string');
+      const datos = { ...d, name: d.name.trim(), concentration: d.concentration.trim(), stockMinimo: Number(d.stockMinimo), programas, usoChp: programas.includes('CHP') ? d.usoChp || null : null };
       return medicamento ? editarMedicamento(medicamento.id, datos) : crearMedicamento(datos);
     },
     onSuccess: (m) => {
@@ -320,6 +331,38 @@ function FormularioMedicamento({ medicamento }: { medicamento?: Medicamento }) {
               <Entrada type="number" min={0} {...register('stockMinimo', { required: true, min: 0, valueAsNumber: true })} />
             </Campo>
             <Casilla etiqueta="Activo (se puede recetar)" className="sm:col-span-2" {...register('activo')} />
+          </div>
+          <div className="grid gap-4 border-t border-borde p-5 sm:grid-cols-2">
+            <Campo
+              etiqueta="Programas que lo usan"
+              grupo
+              error={e.programas && 'Elige al menos uno'}
+              className="sm:col-span-2"
+              ayuda="Hipertensión lo ofrece en recetas y reposiciones; CHP, en los controles de los niños."
+            >
+              <div className="flex flex-wrap gap-x-6 gap-y-2 pt-1">
+                {PROGRAMAS.map((p) => (
+                  <label key={p} className="flex cursor-pointer items-center gap-2 text-sm">
+                    <input type="checkbox" value={p} className="size-4 rounded accent-tinta" {...register('programas', { validate: (v) => [v ?? []].flat().filter(Boolean).length > 0 })} />
+                    {NOMBRE_PROGRAMA[p]}
+                  </label>
+                ))}
+              </div>
+            </Campo>
+            {deChp && (
+              <Campo etiqueta="En CHP sirve como" ayuda="El control sugiere la dosis del desparasitante y de la vitamina A según la edad.">
+                <Selector
+                  vacio="Elegir…"
+                  opciones={[
+                    { value: 'DESPARASITANTE', label: 'Desparasitante' },
+                    { value: 'VITAMINA_A', label: 'Vitamina A' },
+                    { value: 'MULTIVITAMINA', label: 'Multivitamina (30 días)' },
+                    { value: 'SUPLEMENTO', label: 'Asistencia especial' },
+                  ]}
+                  {...register('usoChp')}
+                />
+              </Campo>
+            )}
           </div>
           {!medicamento && <p className="border-t border-borde px-5 py-3 text-sm text-tenue">La existencia empieza en 0: después de crearlo registras su primera entrada (lote).</p>}
         </Tarjeta>

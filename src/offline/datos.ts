@@ -26,7 +26,7 @@ export const persistidor = createAsyncStoragePersister({
 });
 
 /** Solo lo que sirve en la jornada; reportes y auditoría siempre se piden al servidor. */
-const SE_GUARDAN = new Set(['jornada', 'paciente', 'comunidades', 'config-pa', 'medicamentos', 'configuracion', 'jornadas', 'yo', 'entregas']);
+const SE_GUARDAN = new Set(['jornada', 'paciente', 'comunidades', 'config-pa', 'medicamentos', 'configuracion', 'jornadas', 'yo', 'entregas', 'chp-ninos', 'chp-nino', 'chp-medicamentos', 'chp-severos']);
 export const guardarConsulta = (q: Query) => q.state.status === 'success' && SE_GUARDAN.has(String(q.queryKey[0]));
 
 /** Borra del dispositivo todo lo guardado (al cerrar sesión). La cola de pendientes no se toca. */

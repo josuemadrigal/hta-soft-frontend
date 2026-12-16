@@ -24,7 +24,9 @@ export type Rol = {
   _count?: { users: number };
 };
 
-export type GrupoPermisos = { grupo: string; permisos: { clave: string; nombre: string }[] };
+export type GrupoPermisos = { grupo: string; programa?: Programa; permisos: { clave: string; nombre: string }[] };
+export type { Programa } from '../auth/programas';
+import type { Programa } from '../auth/programas';
 
 export type Usuario = {
   id: number;
@@ -48,6 +50,8 @@ export type Usuario = {
   /** Desde qué equipo y navegador entró ("Chrome en Windows · computadora"). */
   ultimoDispositivo?: string | null;
   contrasenaCambiadaEn?: string | null;
+  /** En qué programas trabaja (el Administrador, en todos). */
+  programas?: Programa[];
 };
 
 export type DestinatarioResumen = { id: number; nombre: string; email: string; rol: string; confirmado: boolean };
@@ -83,6 +87,10 @@ export type Medicamento = {
   currentStock: number;
   stockMinimo: number;
   activo: boolean;
+  /** Qué programas lo usan (HTA lo receta; CHP lo da en los controles). */
+  programas?: Programa[];
+  /** En CHP, para qué sirve: el control sugiere la dosis según la edad. */
+  usoChp?: UsoChp | null;
   /** Solo en el listado: existencia sin vencer, vencida y próximo vencimiento */
   vigente?: number;
   vencido?: number;
@@ -91,6 +99,7 @@ export type Medicamento = {
 };
 
 export type OrigenLote = 'DONACION' | 'COMPRA' | 'INICIAL' | 'AJUSTE';
+export type UsoChp = 'DESPARASITANTE' | 'VITAMINA_A' | 'MULTIVITAMINA' | 'SUPLEMENTO';
 
 export type Lote = {
   id: number;
@@ -109,7 +118,7 @@ export type Lote = {
 
 export type MovimientoInventario = {
   id: number;
-  tipo: 'ENTRADA' | 'SALIDA_VISITA' | 'SALIDA_REPOSICION' | 'DEVOLUCION' | 'AJUSTE' | 'VENCIDO';
+  tipo: 'ENTRADA' | 'SALIDA_VISITA' | 'SALIDA_REPOSICION' | 'SALIDA_CHP' | 'DEVOLUCION' | 'AJUSTE' | 'VENCIDO';
   cantidad: number;
   saldo: number;
   motivo: string | null;

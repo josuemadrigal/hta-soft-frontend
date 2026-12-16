@@ -131,7 +131,7 @@ export function Jornadas() {
   );
 }
 
-function FechaCaja({ iso }: { iso: string }) {
+export function FechaCaja({ iso }: { iso: string }) {
   const d = new Date(iso);
   return (
     <div className="grid w-12 shrink-0 place-items-center rounded-lg border border-borde bg-marca-50 py-1 leading-tight">

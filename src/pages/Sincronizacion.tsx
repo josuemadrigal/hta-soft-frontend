@@ -7,7 +7,17 @@ import { fechaYHora } from '../lib/formato';
 import { descartarPendiente, reintentarPendiente, sincronizar, useEstadoSincronizacion, usePendientes } from '../offline/cola';
 import { useEnLinea } from '../offline/datos';
 
-const TIPOS = { visita: 'Visita', 'no-vino': 'No vino', 'quitar-no-vino': 'Deshacer "No vino"', entrega: 'Entrega', reposicion: 'Reposición' } as const;
+const TIPOS = {
+  visita: 'Visita',
+  'no-vino': 'No vino',
+  'quitar-no-vino': 'Deshacer "No vino"',
+  entrega: 'Entrega',
+  reposicion: 'Reposición',
+  'chp-nino': 'Niño nuevo (CHP)',
+  'chp-control': 'Control (CHP)',
+  'chp-no-vino': 'No vino (CHP)',
+  'chp-quitar-no-vino': 'Deshacer "No vino" (CHP)',
+} as const;
 
 /** /sincronizacion — lo registrado sin internet que falta por enviar, y lo que el servidor rechazó. */
 export function Sincronizacion() {
@@ -52,7 +62,7 @@ export function Sincronizacion() {
               <li key={p.id} className="flex flex-wrap items-center gap-3 px-5 py-3 text-sm">
                 <Insignia color={p.error ? '#dc2626' : '#a16207'}>{TIPOS[p.tipo]}</Insignia>
                 <div className="min-w-0 flex-1">
-                  <Link to={`/pacientes/${p.resumen.pacienteId}`} className="font-medium hover:underline">
+                  <Link to={p.resumen.enlace ?? `/pacientes/${p.resumen.pacienteId}`} className="font-medium hover:underline">
                     {p.resumen.paciente}
                   </Link>
                   <p className="text-xs text-tenue">

@@ -15,7 +15,7 @@ let ErrorApi: Cliente['ErrorApi'];
 /** Lo que de verdad quedó guardado en IndexedDB (no la copia en memoria del módulo). */
 const guardados = async () => ((await values(createStore('hta-pendientes', 'pendientes'))) as Pendiente[]).sort((a, b) => a.creado.localeCompare(b.creado));
 
-const nuevo = (id: string, pacienteId = 1): Omit<Pendiente, 'creado' | 'intentos'> => ({
+const nuevo = (id: string, pacienteId = 1): Parameters<typeof cola.agregarPendiente>[0] => ({
   id,
   tipo: 'visita',
   ruta: `/visitas/${id}`,
