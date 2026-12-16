@@ -24,8 +24,8 @@ import { Boton, Campo, Cargando, EncabezadoPagina, Entrada, ErrorCarga, Insignia
 import { cn, fechaDia } from '../../lib/formato';
 
 /**
- * Reporte de CHP para el donante (Children's Health & Nutrition): la tabla del año, el detalle por batey
- * y las charlas del trimestre, como en el reporte que envía la fundación. Toda cifra de niños abre la
+ * Reporte de CHP para el donante (Children's Health & Nutrition): la tabla del año y el detalle por
+ * batey, como en el reporte que envía la fundación. Toda cifra de niños abre la
  * lista de los niños que cuenta.
  */
 
@@ -144,7 +144,6 @@ export function ReporteChp() {
           ) : (
             <div className={cn('space-y-4', reporte.isPlaceholderData && 'opacity-60')}>
               <TablaBateyes r={reporte.data} />
-              <TablaCharlas r={reporte.data} />
             </div>
           )}
           <Definiciones />
@@ -272,39 +271,6 @@ function Fechas({ fechas }: { fechas: string[] }) {
         </button>
       )}
     </span>
-  );
-}
-
-function TablaCharlas({ r }: { r: NonNullable<ReturnType<typeof useReporteChp>['data']> }) {
-  return (
-    <Tarjeta titulo={`Charlas · ${r.charlas.length}`}>
-      {r.charlas.length === 0 ? (
-        <Vacio titulo="No hay charlas anotadas en este período">La charla se anota al cerrar cada jornada de CHP (o después, en la jornada cerrada).</Vacio>
-      ) : (
-        <Tabla columnas={['Fecha', 'Batey', { texto: 'Niños', className: 'text-right' }, { texto: 'Adultos', className: 'text-right' }, 'Comentario']}>
-          {r.charlas.map((c) => (
-            <tr key={c.jornadaId}>
-              <td className="px-5 py-2.5 whitespace-nowrap">
-                <Link to={`/chp/jornadas/${c.jornadaId}`} className="underline decoration-borde underline-offset-4 hover:decoration-tinta">
-                  {fechaDia(c.fecha)}
-                </Link>
-              </td>
-              <td className="px-5 py-2.5 font-medium">{c.batey}</td>
-              <td className="tabular px-5 py-2.5 text-right">{c.ninos}</td>
-              <td className="tabular px-5 py-2.5 text-right">{c.adultos}</td>
-              <td className="px-5 py-2.5 text-tenue">{c.comentario ?? ''}</td>
-            </tr>
-          ))}
-          <tr className="bg-black/[0.02]">
-            <td />
-            <td className="px-5 py-2.5 font-semibold">Total</td>
-            <td className="tabular px-5 py-2.5 text-right font-semibold">{r.totales.charlaNinos}</td>
-            <td className="tabular px-5 py-2.5 text-right font-semibold">{r.totales.charlaAdultos}</td>
-            <td />
-          </tr>
-        </Tabla>
-      )}
-    </Tarjeta>
   );
 }
 
