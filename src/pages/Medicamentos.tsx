@@ -356,7 +356,7 @@ function FormularioMedicamento({ medicamento }: { medicamento?: Medicamento }) {
                   opciones={[
                     { value: 'DESPARASITANTE', label: 'Desparasitante' },
                     { value: 'VITAMINA_A', label: 'Vitamina A' },
-                    { value: 'MULTIVITAMINA', label: 'Multivitamina (30 días)' },
+                    { value: 'MULTIVITAMINA', label: 'Vitamina' },
                     { value: 'SUPLEMENTO', label: 'Asistencia especial' },
                   ]}
                   {...register('usoChp')}

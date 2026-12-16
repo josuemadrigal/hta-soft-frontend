@@ -7,16 +7,13 @@ import { toast } from 'sonner';
 import {
   darDeBajaNino,
   eliminarControl,
-  eliminarDosis,
   FUENTES,
   MOTIVOS_BAJA,
   PARENTESCOS,
   reactivarNino,
   refrescarChp,
   useNino,
-  USOS,
   type ControlChp,
-  type DosisChp,
   type FichaNino as Ficha,
   type MotivoBaja,
 } from '../../api/chp';
@@ -28,6 +25,7 @@ import { useConfirmar } from '../../components/confirmar';
 import { EJE, TOOLTIP } from '../../components/graficas';
 import { Boton, Cargando, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Segmentos, Selector, Tabla, Tarjeta, Vacio } from '../../components/ui';
 import { fechaDia } from '../../lib/formato';
+import { FotosNino } from './FotosNino';
 
 type Curva = 'pesoEdad' | 'tallaEdad' | 'imcEdad' | 'cefalicoEdad';
 const CURVAS: {
@@ -106,24 +104,6 @@ function Contenido({ n }: { n: Ficha }) {
       toast.error(e instanceof Error ? e.message : 'No se pudo eliminar');
     }
   };
-  const borrarDosis = async (d: DosisChp) => {
-    const ok = await confirmar({
-      titulo: `¿Quitar ${d.medication.name} del ${fechaDia(d.fecha)}?`,
-      mensaje: 'La dosis vuelve al inventario.',
-      confirmar: 'Quitar',
-    });
-    if (!ok) return;
-    try {
-      await eliminarDosis(d.id);
-      refrescarChp(cliente, n.id);
-      toast.success('Dosis quitada');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'No se pudo quitar');
-    }
-  };
-
-  const todasLasDosis = [...n.controles.flatMap((c) => c.dosis ?? []), ...n.dosis].sort((a, b) => b.fecha.localeCompare(a.fecha));
-
   return (
     <>
       <EncabezadoPagina
@@ -268,6 +248,8 @@ function Contenido({ n }: { n: Ficha }) {
               </p>
             )}
           </Tarjeta>
+
+          <FotosNino n={n} puedeRegistrar={puedeRegistrar} />
         </div>
 
         <aside className="space-y-4">
@@ -281,34 +263,6 @@ function Contenido({ n }: { n: Ficha }) {
               {n.notas && <Fila etiqueta="Notas" valor={n.notas} />}
               <Fila etiqueta="Consentimiento" valor={n.consentimientoDatos ? 'Sí' : 'No registrado'} />
             </dl>
-          </Tarjeta>
-
-          <Tarjeta titulo={`Dosis dadas (${todasLasDosis.length})`}>
-            {todasLasDosis.length === 0 ? (
-              <p className="p-5 text-sm text-tenue">Ninguna.</p>
-            ) : (
-              <ul className="divide-y divide-borde text-sm">
-                {todasLasDosis.map((d) => (
-                  <li key={d.id} className="flex items-start gap-2 px-5 py-2.5">
-                    <div className="min-w-0 flex-1">
-                      <p className="font-medium">
-                        {d.medication.name} {d.medication.concentration}
-                        {d.cantidad > 1 && <span className="font-normal text-tenue"> ×{d.cantidad}</span>}
-                      </p>
-                      <p className="text-xs text-tenue">
-                        {fechaDia(d.fecha)} · {USOS[d.uso]}
-                        {d.dosisTexto && ` · ${d.dosisTexto}`}
-                      </p>
-                    </div>
-                    {puedeRegistrar && (
-                      <button onClick={() => void borrarDosis(d)} className="rounded-md p-1 text-tenue hover:bg-black/5 hover:text-red-600" title="Quitar" aria-label="Quitar dosis">
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
           </Tarjeta>
 
           {administra &&

@@ -39,7 +39,7 @@ export const MOTIVOS_BAJA: Record<MotivoBaja, string> = {
 export const USOS: Record<UsoChp, string> = {
   DESPARASITANTE: 'Desparasitante',
   VITAMINA_A: 'Vitamina A',
-  MULTIVITAMINA: 'Multivitamina (30 días)',
+  MULTIVITAMINA: 'Vitamina',
   SUPLEMENTO: 'Asistencia especial',
 };
 
@@ -130,9 +130,24 @@ export type Sugerencia = {
   dosisTexto: string | null;
   motivo: string;
 };
+/** Foto del niño, guardada en WebP (ancho y alto en píxeles, bytes ya comprimida). */
+export type FotoChp = {
+  id: number;
+  ninoId: number;
+  fecha: string;
+  comentario: string | null;
+  url: string;
+  bytes: number;
+  ancho: number;
+  alto: number;
+  subidaPor: string | null;
+  createdAt: string;
+};
 export type FichaNino = Nino & {
   controles: ControlChp[];
   dosis: DosisChp[];
+  /** Puede faltar en una ficha guardada en el dispositivo antes de que existieran las fotos. */
+  fotos?: FotoChp[];
   egresado: boolean;
   ultimasDosis: Partial<Record<UsoChp, number>>;
   sugerencias: Sugerencia[];
@@ -219,6 +234,15 @@ export const darDosis = (ninoId: number, dosis: DatosDosis[]) => enviar<unknown>
 export const crearControl = (d: DatosControl) => enviar<ControlChp>('/chp/controles', 'POST', d);
 export const editarControl = (id: number, d: Medidas & { fecha?: string; tipo?: TipoControl }) => enviar<ControlChp>(`/chp/controles/${id}`, 'PATCH', d);
 export const eliminarControl = (id: number) => enviar<unknown>(`/chp/controles/${id}`, 'DELETE');
+export const subirFotoChp = (ninoId: number, foto: Blob, d: { fecha: string; comentario?: string }) => {
+  const fd = new FormData();
+  fd.append('file', foto, 'foto.jpg');
+  fd.append('fecha', d.fecha);
+  if (d.comentario?.trim()) fd.append('comentario', d.comentario.trim());
+  return enviar<FotoChp>(`/chp/ninos/${ninoId}/fotos`, 'POST', fd);
+};
+export const editarFotoChp = (id: number, d: { fecha?: string; comentario?: string }) => enviar<FotoChp>(`/chp/fotos/${id}`, 'PATCH', d);
+export const eliminarFotoChp = (id: number) => enviar<unknown>(`/chp/fotos/${id}`, 'DELETE');
 export const eliminarDosis = (id: number) => enviar<unknown>(`/chp/dosis/${id}`, 'DELETE');
 
 export const useNinos = (f: FiltroNinos) =>
@@ -381,7 +405,7 @@ export const CIFRAS: Record<ClaveCifraChp, { nombre: string; ingles: string; ayu
   asistencia: { nombre: 'Recibieron asistencia especial', ingles: '# of children to receive special assistance' },
   mejoraronAsistencia: { nombre: 'Mejoraron con la asistencia', ingles: '# of children to improve from special assistance', ayuda: 'Recibieron asistencia entre su control anterior y el último, y bajó el grado de desnutrición.' },
   noMejoraronAsistencia: { nombre: 'No mejoraron o empeoraron con la asistencia', ingles: '# of children who did not improve/worsened after special assistance' },
-  multivitamina: { nombre: 'Recibieron multivitamina (30 días)', ingles: '# of children to receive 30 days of vitamins' },
+  multivitamina: { nombre: 'Recibieron vitamina', ingles: '# of children to receive 30 days of vitamins' },
   desparasitante: { nombre: 'Recibieron desparasitante', ingles: '# of children to receive piperazine' },
   vitaminaA: { nombre: 'Recibieron vitamina A', ingles: '(no va en el reporte)' },
   charlas: { nombre: 'Charlas', ingles: '# of charlas covered by this grant' },
@@ -393,12 +417,18 @@ export type PeriodoChp = { desde: string; hasta: string };
 export type CharlaDeReporte = { jornadaId: number; fecha: string; communityId: number; batey: string; ninos: number; adultos: number; comentario: string | null };
 export type ReporteChp = {
   periodo: PeriodoChp;
+  /** Parte del período sale del formulario «Cantidad Diaria» de antes de la app (totales sin niños). */
+  historico: boolean;
+  inicioApp: string;
   totales: CifrasChp;
-  bateyes: { communityId: number; batey: string; fechas: string[]; cifras: CifrasChp }[];
+  /** communityId null: un batey del histórico que no está en la app. */
+  bateyes: { communityId: number | null; batey: string; fechas: string[]; cifras: CifrasChp }[];
   charlas: CharlaDeReporte[];
 };
 export type AnualChp = {
   anio: number;
+  /** Antes de este día las cifras son del formulario histórico y no se abren. */
+  inicioApp: string;
   periodos: PeriodoChp[];
   metas: Partial<Record<ClaveCifraChp, number>>;
   metasGuardadas: boolean;

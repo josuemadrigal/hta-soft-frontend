@@ -38,6 +38,11 @@ const miles = (n: number | null | undefined) => (n === null || n === undefined ?
 const esDeNinos = (k: ClaveCifraChp): k is CifraNinosChp => (CIFRAS_NINOS as readonly string[]).includes(k);
 
 /** El enlace a la lista de niños de una cifra. */
+/** Solo se abren las cifras que salen de la app: antes del inicio son totales sin niños. */
+const seAbre = (p: PeriodoChp, inicioApp: string) => p.desde >= inicioApp;
+const AVISO_HISTORICO = (inicioApp: string) =>
+  `Antes del ${fechaDia(inicioApp)} las cifras salen del formulario «CHP Cantidad Diaria»: son totales por batey y día (un niño visto dos veces cuenta dos) y no se pueden abrir.`;
+
 const enlaceCifra = (p: PeriodoChp, cifra: CifraNinosChp, communityId?: number) =>
   `/chp/reporte/ninos?${new URLSearchParams({ desde: p.desde, hasta: p.hasta, cifra, ...(communityId !== undefined && { communityId: String(communityId) }) })}`;
 
@@ -172,18 +177,21 @@ function TablaAnio({ a }: { a: NonNullable<ReturnType<typeof useAnualChp>['data'
               <p className="text-xs text-tenue">{CIFRAS[k].ingles}</p>
             </td>
             <td className="px-5 py-2.5 text-right">
-              <Numero valor={columnas[0].cifras?.[k]} a={columnas[0].periodo && esDeNinos(k) ? enlaceCifra(columnas[0].periodo, k) : undefined} />
+              <Numero valor={columnas[0].cifras?.[k]} a={columnas[0].periodo && esDeNinos(k) && seAbre(columnas[0].periodo, a.inicioApp) ? enlaceCifra(columnas[0].periodo, k) : undefined} />
             </td>
             <td className="px-5 py-2.5 text-right text-tenue">{miles(a.metas[k])}</td>
             {columnas.slice(1).map((c, i) => (
               <td key={i} className="px-5 py-2.5 text-right">
-                <Numero valor={c.cifras?.[k]} a={c.periodo && esDeNinos(k) ? enlaceCifra(c.periodo, k) : undefined} fuerte={i === columnas.length - 2} />
+                <Numero valor={c.cifras?.[k]} a={c.periodo && esDeNinos(k) && seAbre(c.periodo, a.inicioApp) ? enlaceCifra(c.periodo, k) : undefined} fuerte={i === columnas.length - 2} />
               </td>
             ))}
           </tr>
         ))}
       </Tabla>
-      <p className="px-5 pb-4 text-xs text-tenue">«Hasta hoy» cuenta cada niño una vez aunque haya venido en varios trimestres. La vitamina A se muestra aquí pero no va en el reporte del donante.</p>
+      <p className="px-5 pb-4 text-xs text-tenue">
+        «Hasta hoy» cuenta cada niño una vez aunque haya venido en varios trimestres. La vitamina A se muestra aquí pero no va en el reporte del donante.
+        {columnas.some((c) => c.periodo && !seAbre(c.periodo, a.inicioApp)) && <> {AVISO_HISTORICO(a.inicioApp)}</>}
+      </p>
     </Tarjeta>
   );
 }
@@ -196,7 +204,7 @@ const TITULOS_BATEY: Record<string, string> = {
   asistencia: 'Asistencia esp.',
   mejoraronAsistencia: 'Mejoraron c/ asist.',
   noMejoraronAsistencia: 'No mejoraron c/ asist.',
-  multivitamina: 'Multivitamina',
+  multivitamina: 'Vitamina',
   desparasitante: 'Desparasitante',
 };
 
@@ -218,12 +226,14 @@ function TablaBateyes({ r }: { r: NonNullable<ReturnType<typeof useReporteChp>['
       ) : (
         <Tabla columnas={['Fecha', 'Batey', ...COLUMNAS_BATEY.map((k) => ({ texto: TITULOS_BATEY[k], className: 'text-right' }))]}>
           {filas.map((b) => (
-            <tr key={b.communityId}>
-              <td className="px-5 py-2.5 whitespace-nowrap text-tenue">{b.fechas.map((f) => fechaDia(f)).join(', ') || '—'}</td>
+            <tr key={b.communityId ?? `t:${b.batey}`}>
+              <td className="px-5 py-2.5 text-tenue">
+                <Fechas fechas={b.fechas} />
+              </td>
               <td className="px-5 py-2.5 font-medium">{b.batey}</td>
               {COLUMNAS_BATEY.map((k) => (
                 <td key={k} className="px-5 py-2.5 text-right">
-                  <Numero valor={b.cifras[k]} a={b.cifras[k] ? enlaceCifra(r.periodo, k, b.communityId) : undefined} />
+                  <Numero valor={b.cifras[k]} a={b.cifras[k] && !r.historico && b.communityId !== null ? enlaceCifra(r.periodo, k, b.communityId) : undefined} />
                 </td>
               ))}
             </tr>
@@ -233,13 +243,35 @@ function TablaBateyes({ r }: { r: NonNullable<ReturnType<typeof useReporteChp>['
             <td className="px-5 py-2.5 font-semibold">Total</td>
             {COLUMNAS_BATEY.map((k) => (
               <td key={k} className="px-5 py-2.5 text-right">
-                <Numero valor={r.totales[k]} a={enlaceCifra(r.periodo, k)} fuerte />
+                <Numero valor={r.totales[k]} a={r.historico ? undefined : enlaceCifra(r.periodo, k)} fuerte />
               </td>
             ))}
           </tr>
         </Tabla>
       )}
+      {r.historico && <p className="px-5 py-3 text-xs text-tenue">{AVISO_HISTORICO(r.inicioApp)}</p>}
     </Tarjeta>
+  );
+}
+
+/** Fechas de visita del batey: hasta dos a la vista; las demás se abren con «+N más». */
+function Fechas({ fechas }: { fechas: string[] }) {
+  const [todas, setTodas] = useState(false);
+  if (fechas.length === 0) return <>—</>;
+  const visibles = todas ? fechas : fechas.slice(0, 2);
+  return (
+    <span className="flex max-w-56 flex-wrap gap-x-2 gap-y-0.5">
+      {visibles.map((f) => (
+        <span key={f} className="whitespace-nowrap">
+          {fechaDia(f)}
+        </span>
+      ))}
+      {fechas.length > 2 && (
+        <button type="button" onClick={() => setTodas(!todas)} className="whitespace-nowrap text-tinta underline decoration-borde underline-offset-4 hover:decoration-tinta">
+          {todas ? 'menos' : `+${fechas.length - 2} más`}
+        </button>
+      )}
+    </span>
   );
 }
 

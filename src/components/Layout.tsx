@@ -27,7 +27,7 @@ import {
   UserRoundCog,
   X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CloudOff, RefreshCw } from 'lucide-react';
 import { useConfirmar } from './confirmar';
 import { useEstadoSincronizacion, usePendientes } from '../offline/cola';
@@ -36,7 +36,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { useSesion } from '../auth/sesion';
 import { cn, nombreCompleto } from '../lib/formato';
 import { Avatar } from './ui';
-import { NOMBRE_PROGRAMA, type Programa } from '../auth/programas';
+import { type Programa } from '../auth/programas';
 
 type Enlace = { a: string; texto: string; icono: typeof Users; permiso?: string };
 /** Sin programa: común a todos (inventario, bateyes, usuarios…). */
@@ -44,7 +44,7 @@ type Seccion = { titulo: string; programa?: Programa; enlaces: Enlace[] };
 
 const SECCIONES: Seccion[] = [
   {
-    titulo: 'Atención',
+    titulo: 'Hipertensión',
     programa: 'HTA',
     enlaces: [
       { a: '/', texto: 'Panel', icono: LayoutDashboard, permiso: 'pacientes.ver' },
@@ -57,7 +57,7 @@ const SECCIONES: Seccion[] = [
     ],
   },
   {
-    titulo: 'Información',
+    titulo: 'Hipertensión · información',
     programa: 'HTA',
     enlaces: [
       { a: '/reportes', texto: 'Reportes', icono: ChartColumn, permiso: 'reportes.ver' },
@@ -69,7 +69,7 @@ const SECCIONES: Seccion[] = [
     ],
   },
   {
-    titulo: 'Niños',
+    titulo: 'Niños (CHP)',
     programa: 'CHP',
     enlaces: [
       { a: '/chp', texto: 'Niños', icono: Baby, permiso: 'chp.ver' },
@@ -91,44 +91,22 @@ const SECCIONES: Seccion[] = [
   },
 ];
 
-/** El programa que se ve en el menú: el de la página abierta o, en las comunes, el último elegido. */
-const CLAVE_PROGRAMA = 'lac:programa';
-const PERMISO_ENTRADA: Record<Programa, string> = { HTA: 'pacientes.ver', CHP: 'chp.ver' };
-const INICIO: Record<Programa, string> = { HTA: '/', CHP: '/chp' };
+/** El subtítulo bajo el logo: el programa de la página abierta (en las comunes, ninguno). */
 const SUBTITULO: Record<Programa, { icono: typeof Users; texto: string }> = {
   HTA: { icono: HeartPulse, texto: 'Control de hipertensión' },
   CHP: { icono: Baby, texto: 'Salud infantil · CHP' },
 };
 const RUTAS_HTA = ['/', '/jornadas', '/jornada', '/etiquetas', '/entregas', '/pacientes', '/visitas', '/reportes', '/metas', '/mapa', '/medicos', '/revision', '/clasificacion'];
 
-function useProgramaActivo() {
-  const { tiene } = useSesion();
+function useProgramaDePagina(): Programa | null {
   const { pathname } = useLocation();
-  const disponibles = (['HTA', 'CHP'] as Programa[]).filter((p) => tiene(PERMISO_ENTRADA[p]));
-  const dePagina: Programa | null = pathname.startsWith('/chp') ? 'CHP' : RUTAS_HTA.some((r) => (r === '/' ? pathname === '/' : pathname.startsWith(r))) ? 'HTA' : null;
-  let guardado: Programa | null = null;
-  try {
-    guardado = localStorage.getItem(CLAVE_PROGRAMA) as Programa | null;
-  } catch {
-    /* sin almacenamiento */
-  }
-  const activo = [dePagina, guardado, ...disponibles].find((p): p is Programa => !!p && disponibles.includes(p)) ?? null;
-  // Al entrar a una página de un programa, ese queda como el elegido para las páginas comunes.
-  useEffect(() => {
-    if (!dePagina) return;
-    try {
-      localStorage.setItem(CLAVE_PROGRAMA, dePagina);
-    } catch {
-      /* sin almacenamiento */
-    }
-  }, [dePagina]);
-  return { activo, disponibles };
+  return pathname.startsWith('/chp') ? 'CHP' : RUTAS_HTA.some((r) => (r === '/' ? pathname === '/' : pathname.startsWith(r))) ? 'HTA' : null;
 }
 
 function Navegacion({ alNavegar }: { alNavegar?: () => void }) {
   const { usuario, tiene, salir } = useSesion();
-  const { activo, disponibles } = useProgramaActivo();
-  const subtitulo = activo ? SUBTITULO[activo] : { icono: Activity, texto: 'Light a Candle' };
+  const programa = useProgramaDePagina();
+  const subtitulo = programa ? SUBTITULO[programa] : { icono: Activity, texto: 'Light a Candle' };
   const pendientes = usePendientes();
   const confirmar = useConfirmar();
   // Cerrar sesión borra lo descargado, pero no lo registrado sin internet (se envía al volver a entrar).
@@ -152,36 +130,10 @@ function Navegacion({ alNavegar }: { alNavegar?: () => void }) {
         <p className="mt-2.5 flex items-center gap-1.5 text-xs font-medium text-tenue">
           <subtitulo.icono className="size-3.5" strokeWidth={2.5} /> {subtitulo.texto}
         </p>
-        {disponibles.length > 1 && (
-          <div className="mt-3 flex rounded-lg bg-black/5 p-0.5" role="tablist" aria-label="Programa">
-            {disponibles.map((p) => (
-              <Link
-                key={p}
-                to={INICIO[p]}
-                role="tab"
-                aria-selected={activo === p}
-                onClick={() => {
-                  try {
-                    localStorage.setItem(CLAVE_PROGRAMA, p);
-                  } catch {
-                    /* sin almacenamiento */
-                  }
-                  alNavegar?.();
-                }}
-                className={cn(
-                  'h-8 flex-1 truncate rounded-md px-2 text-center text-xs leading-8 whitespace-nowrap transition',
-                  activo === p ? 'bg-superficie font-semibold text-tinta shadow-sm' : 'text-tenue hover:text-tinta',
-                )}
-              >
-                {NOMBRE_PROGRAMA[p]}
-              </Link>
-            ))}
-          </div>
-        )}
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
-        {SECCIONES.filter((s) => !s.programa || s.programa === activo).map((s) => {
+        {SECCIONES.map((s) => {
           const visibles = s.enlaces.filter((e) => !e.permiso || tiene(e.permiso));
           if (!visibles.length) return null;
           return (
