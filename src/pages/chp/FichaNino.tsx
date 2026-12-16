@@ -217,6 +217,7 @@ function Contenido({ n }: { n: Ficha }) {
                     <td className="tabular px-5 py-3 whitespace-nowrap">
                       {c.tallaCm ?? '—'}
                       {c.posicion && <span className="block text-xs text-tenue">{c.posicion === 'ACOSTADO' ? 'acostado' : 'de pie'}</span>}
+                      {c.posicionDudosa && <span className="block text-xs font-medium text-amber-700">posición dudosa*</span>}
                     </td>
                     {[
                       [c.zPesoTalla, true],
@@ -259,6 +260,12 @@ function Contenido({ n }: { n: Ficha }) {
                   </tr>
                 ))}
               </Tabla>
+            )}
+            {n.controles.some((c) => c.posicionDudosa) && (
+              <p className="border-t border-borde px-5 py-3 text-xs text-tenue">
+                * Viene de WHO Anthro, donde dice «de pie», aunque a los menores de 2 años se les mide acostados. Se dejó como estaba; si en
+                realidad fue acostado, la clasificación de la talla puede cambiar.
+              </p>
             )}
           </Tarjeta>
         </div>

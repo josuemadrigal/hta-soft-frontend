@@ -55,6 +55,8 @@ export type ControlChp = {
   pesoKg: number | null;
   tallaCm: number | null;
   posicion: 'ACOSTADO' | 'DE_PIE' | null;
+  /** Histórico de WHO Anthro: menor de 2 años anotado «de pie», aunque la fundación los mide acostados. */
+  posicionDudosa: boolean;
   edema: boolean;
   perimetroCefalicoCm: number | null;
   perimetroBraquialCm: number | null;

@@ -150,7 +150,9 @@ function ListaJornadas({ jornadas }: { jornadas: JornadaChp[] }) {
                   ? `${j.resumen.totales.atendidos} atendidos de ${j.resumen.totales.esperados} esperados`
                   : j.responsable
                     ? `Responsable: ${nombreCompleto(j.responsable)}`
-                    : 'Sin responsable'}
+                    : j.cerradaPor
+                      ? `Cerrada por ${j.cerradaPor}`
+                      : 'Sin responsable'}
               </p>
             </div>
             {j.fecha.slice(0, 10) === hoy && j.estado === 'PLANIFICADA' ? <Insignia color="#15803d">Hoy</Insignia> : <Insignia color={ESTADOS[j.estado].color}>{ESTADOS[j.estado].texto}</Insignia>}
