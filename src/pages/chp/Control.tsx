@@ -14,7 +14,6 @@ import { edadEnPalabras, fechaDesdeEdad } from '../../chp/edad';
 import { colorZ, diagnosticos, GRAVEDAD, NOMBRE_INDICADOR, nombreNino, textoZ } from '../../chp/presentacion';
 import { SelectorFecha, ymd } from '../../components/SelectorFecha';
 import { AreaTexto, Boton, Campo, Cargando, Casilla, comoNumero, EncabezadoPagina, Entrada, Insignia, Segmentos, Tarjeta, Vacio } from '../../components/ui';
-import { cn } from '../../lib/formato';
 import { agregarPendiente, esFaltaDeConexion, nuevoId, usePendientes } from '../../offline/cola';
 
 /** Lo que el formulario necesita del niño: sirve igual para uno del servidor y para uno registrado sin internet. */
@@ -381,16 +380,6 @@ function FormularioControl({
 
           {!editando && (
             <Tarjeta titulo="Desparasitante, vitamina A y suplementos">
-              {sugerencias.length > 0 && (
-                <ul className="flex flex-wrap gap-2 border-b border-borde px-5 py-3 text-sm">
-                  {sugerencias.map((s) => (
-                    <li key={s.uso} className={cn('rounded-lg px-3 py-1.5', s.toca ? 'bg-marca-100 text-tinta' : 'bg-black/5 text-tenue')}>
-                      <span className="font-medium">{USOS[s.uso]}</span>
-                      {s.dosisTexto && ` ${s.dosisTexto}`}: {s.motivo.toLowerCase()}
-                    </li>
-                  ))}
-                </ul>
-              )}
               {medicamentos.isPending ? (
                 <Cargando forma="linea" />
               ) : meds.length === 0 ? (
