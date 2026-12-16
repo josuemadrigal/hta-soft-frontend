@@ -39,9 +39,15 @@ const esDeNinos = (k: ClaveCifraChp): k is CifraNinosChp => (CIFRAS_NINOS as rea
 
 /** El enlace a la lista de niños de una cifra. */
 /** Solo se abren las cifras que salen de la app: antes del inicio son totales sin niños. */
-const seAbre = (p: PeriodoChp, inicioApp: string) => p.desde >= inicioApp;
-const AVISO_HISTORICO = (inicioApp: string) =>
-  `Antes del ${fechaDia(inicioApp)} las cifras salen del formulario «CHP Cantidad Diaria»: son totales por batey y día (un niño visto dos veces cuenta dos) y no se pueden abrir.`;
+const DE_DOSIS: readonly string[] = ['asistencia', 'multivitamina', 'desparasitante'];
+/**
+ * Solo se abren las cifras que salen de la app. Antes de inicioApp todo es del formulario «Cantidad
+ * Diaria»; las dosis y la asistencia lo son hasta inicioDosisApp (Anthro no guardaba dosis).
+ */
+const seAbre = (p: PeriodoChp, k: string, cortes: { inicioApp: string; inicioDosisApp: string }) =>
+  p.desde >= (DE_DOSIS.includes(k) ? cortes.inicioDosisApp : cortes.inicioApp);
+const AVISO_HISTORICO = (c: { inicioApp: string; inicioDosisApp: string }) =>
+  `Antes del ${fechaDia(c.inicioApp)} las cifras salen del formulario «CHP Cantidad Diaria», y la vitamina, el desparasitante, la asistencia y las charlas hasta el ${fechaDia(c.inicioDosisApp)} (Anthro no guardaba dosis). Son totales por batey y día (un niño visto dos veces cuenta dos) y no se pueden abrir.`;
 
 const enlaceCifra = (p: PeriodoChp, cifra: CifraNinosChp, communityId?: number) =>
   `/chp/reporte/ninos?${new URLSearchParams({ desde: p.desde, hasta: p.hasta, cifra, ...(communityId !== undefined && { communityId: String(communityId) }) })}`;
@@ -176,12 +182,12 @@ function TablaAnio({ a }: { a: NonNullable<ReturnType<typeof useAnualChp>['data'
               <p className="text-xs text-tenue">{CIFRAS[k].ingles}</p>
             </td>
             <td className="px-5 py-2.5 text-right">
-              <Numero valor={columnas[0].cifras?.[k]} a={columnas[0].periodo && esDeNinos(k) && seAbre(columnas[0].periodo, a.inicioApp) ? enlaceCifra(columnas[0].periodo, k) : undefined} />
+              <Numero valor={columnas[0].cifras?.[k]} a={columnas[0].periodo && esDeNinos(k) && seAbre(columnas[0].periodo, k, a) ? enlaceCifra(columnas[0].periodo, k) : undefined} />
             </td>
             <td className="px-5 py-2.5 text-right text-tenue">{miles(a.metas[k])}</td>
             {columnas.slice(1).map((c, i) => (
               <td key={i} className="px-5 py-2.5 text-right">
-                <Numero valor={c.cifras?.[k]} a={c.periodo && esDeNinos(k) && seAbre(c.periodo, a.inicioApp) ? enlaceCifra(c.periodo, k) : undefined} fuerte={i === columnas.length - 2} />
+                <Numero valor={c.cifras?.[k]} a={c.periodo && esDeNinos(k) && seAbre(c.periodo, k, a) ? enlaceCifra(c.periodo, k) : undefined} fuerte={i === columnas.length - 2} />
               </td>
             ))}
           </tr>
@@ -189,7 +195,7 @@ function TablaAnio({ a }: { a: NonNullable<ReturnType<typeof useAnualChp>['data'
       </Tabla>
       <p className="px-5 pb-4 text-xs text-tenue">
         «Hasta hoy» cuenta cada niño una vez aunque haya venido en varios trimestres. La vitamina A se muestra aquí pero no va en el reporte del donante.
-        {columnas.some((c) => c.periodo && !seAbre(c.periodo, a.inicioApp)) && <> {AVISO_HISTORICO(a.inicioApp)}</>}
+        {columnas.some((c) => c.periodo && !seAbre(c.periodo, 'multivitamina', a)) && <> {AVISO_HISTORICO(a)}</>}
       </p>
     </Tarjeta>
   );
@@ -232,7 +238,7 @@ function TablaBateyes({ r }: { r: NonNullable<ReturnType<typeof useReporteChp>['
               <td className="px-5 py-2.5 font-medium">{b.batey}</td>
               {COLUMNAS_BATEY.map((k) => (
                 <td key={k} className="px-5 py-2.5 text-right">
-                  <Numero valor={b.cifras[k]} a={b.cifras[k] && !r.historico && b.communityId !== null ? enlaceCifra(r.periodo, k, b.communityId) : undefined} />
+                  <Numero valor={b.cifras[k]} a={b.cifras[k] && seAbre(r.periodo, k, r) && b.communityId !== null ? enlaceCifra(r.periodo, k, b.communityId) : undefined} />
                 </td>
               ))}
             </tr>
@@ -242,13 +248,13 @@ function TablaBateyes({ r }: { r: NonNullable<ReturnType<typeof useReporteChp>['
             <td className="px-5 py-2.5 font-semibold">Total</td>
             {COLUMNAS_BATEY.map((k) => (
               <td key={k} className="px-5 py-2.5 text-right">
-                <Numero valor={r.totales[k]} a={r.historico ? undefined : enlaceCifra(r.periodo, k)} fuerte />
+                <Numero valor={r.totales[k]} a={seAbre(r.periodo, k, r) ? enlaceCifra(r.periodo, k) : undefined} fuerte />
               </td>
             ))}
           </tr>
         </Tabla>
       )}
-      {r.historico && <p className="px-5 py-3 text-xs text-tenue">{AVISO_HISTORICO(r.inicioApp)}</p>}
+      {r.historicoDosis && <p className="px-5 py-3 text-xs text-tenue">{AVISO_HISTORICO(r)}</p>}
     </Tarjeta>
   );
 }

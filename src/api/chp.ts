@@ -419,7 +419,10 @@ export type ReporteChp = {
   periodo: PeriodoChp;
   /** Parte del período sale del formulario «Cantidad Diaria» de antes de la app (totales sin niños). */
   historico: boolean;
+  /** La vitamina, el desparasitante, la asistencia o las charlas incluyen días del formulario. */
+  historicoDosis: boolean;
   inicioApp: string;
+  inicioDosisApp: string;
   totales: CifrasChp;
   /** communityId null: un batey del histórico que no está en la app. */
   bateyes: { communityId: number | null; batey: string; fechas: string[]; cifras: CifrasChp }[];
@@ -429,6 +432,8 @@ export type AnualChp = {
   anio: number;
   /** Antes de este día las cifras son del formulario histórico y no se abren. */
   inicioApp: string;
+  /** Hasta este día las dosis, la asistencia y las charlas salen del formulario. */
+  inicioDosisApp: string;
   periodos: PeriodoChp[];
   metas: Partial<Record<ClaveCifraChp, number>>;
   metasGuardadas: boolean;
