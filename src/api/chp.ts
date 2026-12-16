@@ -460,7 +460,9 @@ export const anualChp = (anio: number) => api<AnualChp>(`/chp/reportes/anual/${a
 export const anioChp = (anio: number) => api<AnioChp>(`/chp/reportes/anio/${anio}`);
 export const guardarAnioChp = (anio: number, d: { periodos: PeriodoChp[]; metas: Partial<Record<ClaveCifraChp, number | null>> }) => enviar<unknown>(`/chp/reportes/anio/${anio}`, 'PUT', d);
 export const ninosDeCifraChp = (p: PeriodoChp & { cifra: CifraNinosChp; communityId?: number }) => api<NinoDeCifra[]>(`/chp/reportes/ninos?${consulta(p)}`);
-export const descargarWordChp = (anio: number, trimestre: number) => descargar(`/chp/reportes/word?anio=${anio}&trimestre=${trimestre}`, `CHP-reporte-${anio}-T${trimestre}.docx`);
+/** trimestre 1 a 4, o 'anio' para el año completo. */
+export const descargarWordChp = (anio: number, trimestre: number | 'anio') =>
+  descargar(`/chp/reportes/word?anio=${anio}&trimestre=${trimestre}`, trimestre === 'anio' ? `CHP-reporte-${anio}-anual.docx` : `CHP-reporte-${anio}-T${trimestre}.docx`);
 
 export const useReporteChp = (p: PeriodoChp | null) => useQuery({ queryKey: ['chp-reporte', p], queryFn: () => reporteChp(p!), enabled: !!p, placeholderData: keepPreviousData });
 export const useAnualChp = (anio: number) => useQuery({ queryKey: ['chp-anual', anio], queryFn: () => anualChp(anio), placeholderData: keepPreviousData });

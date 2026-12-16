@@ -79,8 +79,9 @@ export function ReporteChp() {
   const periodos = anual.data?.periodos;
   // Por defecto, el trimestre en que cae hoy (o el último que ya empezó).
   const empezados = periodos?.filter((p) => p.desde <= hoy).length ?? 0;
-  const t = Number(params.get('t')) || Math.max(1, empezados);
-  const periodoT = periodos?.[t - 1];
+  // «anio»: el año completo; si no, el número del trimestre.
+  const t: number | 'anio' = params.get('t') === 'anio' ? 'anio' : Number(params.get('t')) || Math.max(1, empezados);
+  const periodoT = t === 'anio' ? (periodos ? { desde: periodos[0].desde, hasta: periodos[3].hasta } : undefined) : periodos?.[t - 1];
   const periodo = periodoT && periodoT.desde <= hoy ? { desde: periodoT.desde, hasta: periodoT.hasta < hoy ? periodoT.hasta : hoy } : null;
   const reporte = useReporteChp(periodo);
   const word = useMutation({
@@ -110,7 +111,7 @@ export function ReporteChp() {
               </Link>
             )}
             <Boton icono={<FileDown className="size-4" />} disabled={!periodo} cargando={word.isPending} onClick={() => word.mutate()}>
-              Descargar Word (T{t})
+              Descargar Word ({t === 'anio' ? `año ${anio}` : `T${t}`})
             </Boton>
           </>
         }
@@ -142,11 +143,14 @@ export function ReporteChp() {
             className="w-full sm:w-auto"
             valor={String(t)}
             alCambiar={(v) => setParams({ anio: String(anio), t: v }, { replace: true })}
-            opciones={anual.data.periodos.flatMap((p, i) => (p.desde > hoy ? [] : [{ value: String(i + 1), label: `T${i + 1} · ${rangoCorto(p)}` }]))}
+            opciones={[
+              ...anual.data.periodos.flatMap((p, i) => (p.desde > hoy ? [] : [{ value: String(i + 1), label: `T${i + 1} · ${rangoCorto(p)}` }])),
+              ...(anual.data.periodos[0].desde <= hoy ? [{ value: 'anio', label: `Año ${anio} completo` }] : []),
+            ]}
           />
 
           {!periodo ? (
-            <Vacio titulo="Ese trimestre todavía no ha empezado" />
+            <Vacio titulo={t === 'anio' ? 'Ese año todavía no ha empezado' : 'Ese trimestre todavía no ha empezado'} />
           ) : reporte.isPending ? (
             <Cargando />
           ) : reporte.isError ? (
