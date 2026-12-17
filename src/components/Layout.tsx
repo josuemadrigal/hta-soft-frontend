@@ -14,6 +14,7 @@ import {
   Gauge,
   History,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   MapPin,
   Menu,
@@ -74,6 +75,7 @@ const SECCIONES: Seccion[] = [
     enlaces: [
       { a: '/chp', texto: 'Niños', icono: Baby, permiso: 'chp.ver' },
       { a: '/chp/jornadas', texto: 'Jornadas', icono: Tent, permiso: 'chp.ver' },
+      { a: '/chp/registros', texto: 'Registros', icono: ListChecks, permiso: 'chp.ver' },
       { a: '/chp/severos', texto: 'Casos severos', icono: Siren, permiso: 'chp.ver' },
       { a: '/chp/reporte', texto: 'Reporte', icono: FileBarChart, permiso: 'chp.reportes' },
     ],

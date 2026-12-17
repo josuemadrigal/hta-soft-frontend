@@ -222,6 +222,25 @@ const consulta = (f: Record<string, string | number | boolean | undefined>) => {
   return q.toString();
 };
 
+export type FiltroRegistrosChp = {
+  page?: number;
+  limit?: number;
+  buscar?: string;
+  communityId?: number;
+  desde?: string;
+  hasta?: string;
+  tipo?: TipoControl;
+  gravedad?: number;
+  primeraVez?: boolean;
+};
+export type RegistroChp = ControlChp & {
+  primeraVez: boolean;
+  nino: Pick<Nino, 'id' | 'codigo' | 'nombre' | 'apellido' | 'sexo' | 'fechaNacimiento' | 'tutorNombre' | 'community'>;
+};
+export type RegistrosChp = { data: RegistroChp[]; meta: { total: number; ninos: number; page: number; limit: number; lastPage: number } };
+export const listarRegistrosChp = (f: FiltroRegistrosChp) => api<RegistrosChp>(`/chp/controles?${consulta(f)}`);
+export const useRegistrosChp = (f: FiltroRegistrosChp) =>
+  useQuery({ queryKey: ['chp-registros', f], queryFn: () => listarRegistrosChp(f), placeholderData: keepPreviousData });
 export const listarNinos = (f: FiltroNinos) => api<Paginado<NinoListado>>(`/chp/ninos?${consulta(f)}`);
 export const obtenerNino = (id: number) => api<FichaNino>(`/chp/ninos/${id}`);
 export const listarSeveros = (communityId?: number) => api<CasoSevero[]>(`/chp/severos${communityId ? `?communityId=${communityId}` : ''}`);

@@ -53,6 +53,7 @@ import { NinoEditor } from './pages/chp/NinoEditor';
 import { FichaNino } from './pages/chp/FichaNino';
 import { Control } from './pages/chp/Control';
 import { Severos } from './pages/chp/Severos';
+import { Registros } from './pages/chp/Registros';
 import { JornadaChpDetalle, JornadaChpEditor, JornadasChp } from './pages/chp/Jornadas';
 import { AnioChpEditor, NinosDeCifraChp, ReporteChp } from './pages/chp/Reporte';
 import { Inicio } from './pages/Inicio';
@@ -86,6 +87,7 @@ export function App() {
         <Route index element={<Inicio panel={<Panel />} />} />
         <Route path="chp" element={<ConPermiso permiso="chp.ver"><Ninos /></ConPermiso>} />
         <Route path="chp/severos" element={<ConPermiso permiso="chp.ver"><Severos /></ConPermiso>} />
+        <Route path="chp/registros" element={<ConPermiso permiso="chp.ver"><Registros /></ConPermiso>} />
         <Route path="chp/ninos/nuevo" element={<ConPermiso permiso="chp.registrar"><NinoEditor /></ConPermiso>} />
         <Route path="chp/ninos/:id" element={<ConPermiso permiso="chp.ver"><FichaNino /></ConPermiso>} />
         <Route path="chp/ninos/:id/editar" element={<ConPermiso permiso="chp.registrar"><NinoEditor /></ConPermiso>} />
