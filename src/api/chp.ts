@@ -232,6 +232,15 @@ export type FiltroRegistrosChp = {
   tipo?: TipoControl;
   gravedad?: number;
   primeraVez?: boolean;
+  problema?: 'aguda' | 'talla' | 'peso' | 'obesidad' | 'edema';
+  sexo?: 'MALE' | 'FEMALE';
+  edad?: 'menor1' | '1a2' | '2a5';
+  origen?: 'app' | 'anthro';
+  atendioId?: number;
+  registroDesde?: string;
+  registroHasta?: string;
+  orden?: 'registro' | 'fecha' | 'nino' | 'batey' | 'tipo' | 'peso' | 'talla' | 'resultado' | 'atendio';
+  dir?: 'asc' | 'desc';
 };
 export type RegistroChp = ControlChp & {
   primeraVez: boolean;
@@ -239,6 +248,8 @@ export type RegistroChp = ControlChp & {
 };
 export type RegistrosChp = { data: RegistroChp[]; meta: { total: number; ninos: number; page: number; limit: number; lastPage: number } };
 export const listarRegistrosChp = (f: FiltroRegistrosChp) => api<RegistrosChp>(`/chp/controles?${consulta(f)}`);
+export const listarAtendieronChp = () => api<{ id: number; nombre: string; controles: number }[]>('/chp/controles/atendieron');
+export const useAtendieronChp = () => useQuery({ queryKey: ['chp-atendieron'], queryFn: listarAtendieronChp, staleTime: 5 * 60_000 });
 export const useRegistrosChp = (f: FiltroRegistrosChp) =>
   useQuery({ queryKey: ['chp-registros', f], queryFn: () => listarRegistrosChp(f), placeholderData: keepPreviousData });
 export const listarNinos = (f: FiltroNinos) => api<Paginado<NinoListado>>(`/chp/ninos?${consulta(f)}`);
@@ -395,6 +406,7 @@ export const responsablesChp = () => api<{ id: number; firstName: string; lastNa
 export const crearJornadaChp = (d: DatosJornadaChp) => enviar<JornadaChp>('/chp/jornadas', 'POST', d);
 export const editarJornadaChp = (id: number, d: DatosJornadaChp) => enviar<JornadaChp>(`/chp/jornadas/${id}`, 'PATCH', d);
 export const cancelarJornadaChp = (id: number) => enviar<JornadaChp>(`/chp/jornadas/${id}/cancelar`, 'POST');
+export const reabrirJornadaChp = (id: number) => enviar<JornadaChp>(`/chp/jornadas/${id}/reabrir`, 'POST');
 export const cerrarJornadaChp = (id: number, charla?: CharlaChp) => enviar<JornadaChp>(`/chp/jornadas/${id}/cerrar`, 'POST', { charla });
 export const guardarCharlaChp = (id: number, charla: CharlaChp | null) =>
   charla ? enviar<JornadaChp>(`/chp/jornadas/${id}/charla`, 'PUT', charla) : enviar<JornadaChp>(`/chp/jornadas/${id}/charla`, 'DELETE');

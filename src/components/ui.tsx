@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, Info, Loader2 } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, Copy, Info, Loader2 } from 'lucide-react';
 import type { AyudaGrafica } from '../lib/ayuda-graficas';
 import {
   forwardRef,
@@ -585,7 +585,23 @@ export function recordarPorPagina(clave: string, n: number) {
 }
 
 /** Tabla con encabezado fijo de estilo; las filas las pone cada pantalla. */
-export function Tabla({ columnas, children }: { columnas: (string | { texto: string; className?: string })[]; children: ReactNode }) {
+type ColumnaTabla = string | { texto: string; className?: string; /** Si se puede ordenar por ella */ orden?: string };
+
+/**
+ * Tabla con encabezados. Con `orden` y `alOrdenar`, las columnas que traen `orden` se pueden ordenar con un
+ * clic (el segundo clic invierte el sentido).
+ */
+export function Tabla({
+  columnas,
+  children,
+  orden,
+  alOrdenar,
+}: {
+  columnas: ColumnaTabla[];
+  children: ReactNode;
+  orden?: { clave: string; desc: boolean };
+  alOrdenar?: (clave: string) => void;
+}) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
@@ -593,9 +609,22 @@ export function Tabla({ columnas, children }: { columnas: (string | { texto: str
           <tr className="border-b border-borde text-left text-xs tracking-wide text-tenue uppercase">
             {columnas.map((c) => {
               const col = typeof c === 'string' ? { texto: c } : c;
+              const clave = 'orden' in col ? col.orden : undefined;
+              const activa = !!clave && orden?.clave === clave;
               return (
-                <th key={col.texto} className={cn('px-5 py-2.5 font-medium whitespace-nowrap', col.className)}>
-                  {col.texto}
+                <th
+                  key={col.texto}
+                  className={cn('px-5 py-2.5 font-medium whitespace-nowrap', col.className)}
+                  aria-sort={activa ? (orden!.desc ? 'descending' : 'ascending') : undefined}
+                >
+                  {clave && alOrdenar ? (
+                    <button type="button" onClick={() => alOrdenar(clave)} className={cn('inline-flex items-center gap-1 uppercase hover:text-tinta', activa && 'text-tinta')}>
+                      {col.texto}
+                      {activa ? orden!.desc ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" /> : <ArrowUpDown className="size-3 opacity-40" />}
+                    </button>
+                  ) : (
+                    col.texto
+                  )}
                 </th>
               );
             })}

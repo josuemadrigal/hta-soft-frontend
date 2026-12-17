@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CalendarPlus, CheckCircle2, CloudDownload, Lock, MessagesSquare, Pencil, Ruler, Search, Tent, Undo2, UserPlus, XCircle } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, CloudDownload, Lock, MessagesSquare, Pencil, RotateCcw, Ruler, Search, Tent, Undo2, UserPlus, XCircle } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
@@ -14,6 +14,7 @@ import {
   marcarNoVinoChp,
   obtenerJornadaChp,
   quitarNoVinoChp,
+  reabrirJornadaChp,
   useBateyesChp,
   useJornadaChp,
   useJornadasChp,
@@ -31,8 +32,10 @@ import { useSesion } from '../../auth/sesion';
 import { edadEnPalabras } from '../../chp/edad';
 import { diagnosticos, GRAVEDAD, nombreNino } from '../../chp/presentacion';
 import { useConfirmar } from '../../components/confirmar';
-import { AreaTexto, Boton, Campo, Cargando, Casilla, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Segmentos, Selector, Tarjeta, Vacio } from '../../components/ui';
+import { AreaTexto, Boton, Campo, Cargando, Casilla, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Segmentos, Selector, Tabla, Tarjeta, Vacio } from '../../components/ui';
 import { SelectorFecha } from '../../components/SelectorFecha';
+import { CalendarioMes, useMesDelCalendario } from '../../components/CalendarioMes';
+import { Periodo } from '../../components/Periodo';
 import { coincide } from '../../lib/busqueda';
 import { MOTIVOS_INASISTENCIA } from '../../lib/etiquetas';
 import { cn, fechaYHora, nombreCompleto } from '../../lib/formato';
@@ -53,7 +56,66 @@ function refrescar(cliente: ReturnType<typeof useQueryClient>) {
 /* ───────────── /chp/jornadas ───────────── */
 
 /** Las jornadas de CHP: una por batey cada ronda (semestre). */
+type VistaJornadas = 'resumen' | 'calendario' | 'todas';
+const VISTAS: { value: VistaJornadas; label: string }[] = [
+  { value: 'resumen', label: 'Resumen' },
+  { value: 'calendario', label: 'Calendario' },
+  { value: 'todas', label: 'Todas' },
+];
+
 export function JornadasChp() {
+  const navegar = useNavigate();
+  const puedePlanificar = useSesion().tiene('chp.jornadas');
+  const [params, setParams] = useSearchParams();
+  const vista = (VISTAS.find((v) => v.value === params.get('vista'))?.value ?? 'resumen') as VistaJornadas;
+  const encabezado = (
+    <EncabezadoPagina
+      titulo="Jornadas de CHP"
+      descripcion="Cada batey se visita una vez por ronda de 6 meses (enero–junio y julio–diciembre)."
+      acciones={
+        puedePlanificar && (
+          <Boton icono={<CalendarPlus className="size-4" />} onClick={() => navegar('/chp/jornadas/nueva')}>
+            Planificar jornada
+          </Boton>
+        )
+      }
+    />
+  );
+  const pestanas = (
+    <Segmentos
+      className="mb-4 w-full max-w-sm"
+      etiqueta="Vista"
+      valor={vista}
+      opciones={VISTAS}
+      alCambiar={(v) => setParams(v === 'resumen' ? {} : { vista: v }, { replace: true })}
+    />
+  );
+  if (vista === 'calendario')
+    return (
+      <>
+        {encabezado}
+        {pestanas}
+        <CalendarioJornadasChp puedePlanificar={puedePlanificar} />
+      </>
+    );
+  if (vista === 'todas')
+    return (
+      <>
+        {encabezado}
+        {pestanas}
+        <TodasLasJornadasChp />
+      </>
+    );
+  return (
+    <>
+      {encabezado}
+      {pestanas}
+      <ResumenJornadasChp />
+    </>
+  );
+}
+
+function ResumenJornadasChp() {
   const navegar = useNavigate();
   const puedePlanificar = useSesion().tiene('chp.jornadas');
   const hoy = hoyYmd();
@@ -64,17 +126,6 @@ export function JornadasChp() {
 
   return (
     <>
-      <EncabezadoPagina
-        titulo="Jornadas de CHP"
-        descripcion="Cada batey se visita una vez por ronda de 6 meses (enero–junio y julio–diciembre)."
-        acciones={
-          puedePlanificar && (
-            <Boton icono={<CalendarPlus className="size-4" />} onClick={() => navegar('/chp/jornadas/nueva')}>
-              Planificar jornada
-            </Boton>
-          )
-        }
-      />
       <div className="grid gap-4 xl:grid-cols-2">
         <div className="space-y-4">
           <Tarjeta titulo="Próximas">
@@ -132,6 +183,188 @@ export function JornadasChp() {
         </Tarjeta>
       </div>
     </>
+  );
+}
+
+/** El mes en cuadrícula: clic en un día libre (de hoy en adelante) para planificar; en una jornada, para abrirla. */
+function CalendarioJornadasChp({ puedePlanificar }: { puedePlanificar: boolean }) {
+  const navegar = useNavigate();
+  const mes = useMesDelCalendario();
+  const consulta = useJornadasChp({ desde: mes.desde, hasta: mes.hasta });
+  const hoy = hoyYmd();
+  const ocupados = new Set((consulta.data ?? []).filter((j) => j.estado !== 'CANCELADA').map((j) => j.fecha.slice(0, 10)));
+  return (
+    <CalendarioMes
+      mes={mes}
+      items={(consulta.data ?? []).map((j) => ({
+        clave: String(j.id),
+        fecha: j.fecha.slice(0, 10),
+        texto: j.community.name,
+        detalle: `${j.community.name} · ${ESTADOS[j.estado].texto}`,
+        color: ESTADOS[j.estado].color,
+        tachado: j.estado === 'CANCELADA',
+        a: `/chp/jornadas/${j.id}`,
+      }))}
+      alElegirDia={puedePlanificar ? (d) => navegar(`/chp/jornadas/nueva?fecha=${d}`) : undefined}
+      puedeElegir={(d) => d >= hoy && !ocupados.has(d)}
+      textoElegir="+ Planificar"
+      pie={consulta.data?.length ? <div className="border-t border-borde"><TablaJornadasChp jornadas={consulta.data} /></div> : null}
+    />
+  );
+}
+
+const ESTADOS_FILTRO = [
+  { value: 'PLANIFICADA', label: 'Planificadas' },
+  { value: 'CERRADA', label: 'Cerradas' },
+  { value: 'CANCELADA', label: 'Canceladas' },
+] as const;
+
+/** Todas las jornadas, con filtros de fecha, batey y estado. */
+function TodasLasJornadasChp() {
+  const [params, setParams] = useSearchParams();
+  const comunidades = useComunidades();
+  const desde = params.get('desde') ?? undefined;
+  const hasta = params.get('hasta') ?? undefined;
+  const batey = params.get('batey') ? Number(params.get('batey')) : undefined;
+  const estado = ESTADOS_FILTRO.find((e) => e.value === params.get('estado'))?.value;
+  const consulta = useJornadasChp({ desde, hasta, communityId: batey, estado });
+  const poner = (cambios: Record<string, string | undefined>) =>
+    setParams(
+      (p) => {
+        for (const [k, v] of Object.entries(cambios)) v ? p.set(k, v) : p.delete(k);
+        return p;
+      },
+      { replace: true },
+    );
+  // La más reciente primero.
+  const jornadas = [...(consulta.data ?? [])].reverse();
+  const filtrando = !!(desde || hasta || batey || estado);
+  return (
+    <Tarjeta>
+      <div className="space-y-3 border-b border-borde p-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Selector
+            className="w-auto min-w-44"
+            vacio="Todos los bateyes"
+            value={batey ?? ''}
+            onChange={(e) => poner({ batey: e.target.value })}
+            opciones={(comunidades.data ?? []).map((c) => ({ value: c.id, label: c.name }))}
+            aria-label="Batey"
+          />
+          <Selector className="w-auto min-w-40" vacio="Todos los estados" value={estado ?? ''} onChange={(e) => poner({ estado: e.target.value })} opciones={[...ESTADOS_FILTRO]} aria-label="Estado" />
+          <Periodo key={`${desde}-${hasta}`} desde={desde} hasta={hasta} onCambiar={(r) => poner({ desde: r.desde, hasta: r.hasta })} />
+        </div>
+        {filtrando && (
+          <button type="button" onClick={() => setParams({ vista: 'todas' }, { replace: true })} className="text-sm font-medium text-marca-700 hover:underline">
+            Quitar filtros
+          </button>
+        )}
+        {consulta.data && (
+          <p className="text-sm text-tenue">
+            {jornadas.length.toLocaleString('es-DO')} {jornadas.length === 1 ? 'jornada' : 'jornadas'}
+            {filtrando ? ' con esos filtros' : ''}.
+          </p>
+        )}
+      </div>
+      {consulta.isPending ? (
+        <Cargando />
+      ) : consulta.isError ? (
+        <ErrorCarga error={consulta.error} />
+      ) : !jornadas.length ? (
+        <Vacio icono={<Tent className="size-8" />} titulo={filtrando ? 'Ninguna jornada con esos filtros' : 'Ninguna jornada todavía'} />
+      ) : (
+        <TablaJornadasChp jornadas={jornadas.slice(0, 500)} />
+      )}
+      {jornadas.length > 500 && <p className="border-t border-borde px-5 py-3 text-sm text-tenue">Se muestran las 500 más recientes: usa los filtros para ver otras.</p>}
+    </Tarjeta>
+  );
+}
+
+/**
+ * Jornadas en tabla, con lo que se puede hacer sin abrirlas: a una planificada cambiarle la fecha (en la
+ * misma celda), editarla o cancelarla; a una cerrada o cancelada, reabrirla.
+ */
+function TablaJornadasChp({ jornadas }: { jornadas: JornadaChp[] }) {
+  const navegar = useNavigate();
+  const cliente = useQueryClient();
+  const confirmar = useConfirmar();
+  const puede = useSesion().tiene('chp.jornadas');
+  const hecho = (texto: string) => () => {
+    refrescar(cliente);
+    toast.success(texto);
+  };
+  const fecha = useMutation({
+    mutationFn: ({ id, fecha }: { id: number; fecha: string }) => editarJornadaChp(id, { fecha }),
+    onSuccess: hecho('Fecha cambiada'),
+    onError: (e) => toast.error(e.message),
+  });
+  const cancelar = useMutation({ mutationFn: cancelarJornadaChp, onSuccess: hecho('Jornada cancelada'), onError: (e) => toast.error(e.message) });
+  const reabrir = useMutation({ mutationFn: reabrirJornadaChp, onSuccess: hecho('Jornada reabierta: vuelve a estar planificada'), onError: (e) => toast.error(e.message) });
+  return (
+    <Tabla columnas={['Fecha', 'Batey', 'Estado', 'Detalle', { texto: '', className: 'w-1' }]}>
+      {jornadas.map((j) => (
+        <tr key={j.id} onClick={() => navegar(`/chp/jornadas/${j.id}`)} className="cursor-pointer hover:bg-fondo">
+          <td className="px-5 py-2.5 whitespace-nowrap" onClick={(e) => puede && j.estado === 'PLANIFICADA' && e.stopPropagation()}>
+            {puede && j.estado === 'PLANIFICADA' ? (
+              <SelectorFecha corto value={j.fecha.slice(0, 10)} onChange={(v) => v && v !== j.fecha.slice(0, 10) && fecha.mutate({ id: j.id, fecha: v })} aria-label="Cambiar la fecha" className="h-8 w-40" />
+            ) : (
+              diaJornada(j.fecha)
+            )}
+          </td>
+          <td className="px-5 py-2.5 font-medium whitespace-nowrap">{j.community.name}</td>
+          <td className="px-5 py-2.5">
+            <Insignia color={ESTADOS[j.estado].color}>{ESTADOS[j.estado].texto}</Insignia>
+          </td>
+          <td className="px-5 py-2.5 text-xs text-tenue">
+            {j.resumen?.totales
+              ? `${j.resumen.totales.atendidos} atendidos de ${j.resumen.totales.esperados} esperados`
+              : j.responsable
+                ? `Responsable: ${nombreCompleto(j.responsable)}`
+                : j.cerradaPor
+                  ? `Cerrada por ${j.cerradaPor}`
+                  : '—'}
+          </td>
+          <td className="px-3 py-2 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+            {puede && j.estado === 'PLANIFICADA' && (
+              <>
+                <Boton variante="fantasma" className="h-8 px-2" aria-label="Editar" title="Editar" onClick={() => navegar(`/chp/jornadas/${j.id}/editar`)}>
+                  <Pencil className="size-4" />
+                </Boton>
+                <Boton
+                  variante="fantasma"
+                  className="h-8 px-2 hover:text-red-600"
+                  aria-label="Cancelar"
+                  title="Cancelar"
+                  onClick={async () =>
+                    (await confirmar({ titulo: `¿Cancelar la jornada de ${j.community.name}?`, mensaje: 'Queda en el historial como cancelada; se puede reabrir.', confirmar: 'Cancelar jornada' })) && cancelar.mutate(j.id)
+                  }
+                >
+                  <XCircle className="size-4" />
+                </Boton>
+              </>
+            )}
+            {puede && j.estado !== 'PLANIFICADA' && (
+              <Boton
+                variante="fantasma"
+                className="h-8 px-2"
+                aria-label="Reabrir"
+                title="Reabrir"
+                onClick={async () =>
+                  (await confirmar({
+                    titulo: `¿Reabrir la jornada de ${j.community.name}?`,
+                    mensaje: j.estado === 'CERRADA' ? 'Vuelve a estar planificada y se borra el resumen del cierre (los controles y la charla se quedan). Al cerrarla otra vez se recalcula.' : 'Vuelve a estar planificada.',
+                    confirmar: 'Reabrir',
+                    peligro: false,
+                  })) && reabrir.mutate(j.id)
+                }
+              >
+                <RotateCcw className="size-4" />
+              </Boton>
+            )}
+          </td>
+        </tr>
+      ))}
+    </Tabla>
   );
 }
 
@@ -317,6 +550,14 @@ function Detalle({ d }: { d: DetalleJornadaChp }) {
     },
     onError: (e) => toast.error(e.message),
   });
+  const reabrir = useMutation({
+    mutationFn: () => reabrirJornadaChp(j.id),
+    onSuccess: () => {
+      refrescar(cliente);
+      toast.success('Jornada reabierta: vuelve a estar planificada');
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const cancelar = useMutation({
     mutationFn: () => cancelarJornadaChp(j.id),
     onSuccess: () => {
@@ -386,7 +627,24 @@ function Detalle({ d }: { d: DetalleJornadaChp }) {
                 Editar
               </Boton>
             )}
-            {puedePlanificar && !yaLlego && (
+            {tiene('chp.jornadas') && !abierta && (
+              <Boton
+                variante="secundario"
+                icono={<RotateCcw className="size-4" />}
+                cargando={reabrir.isPending}
+                onClick={async () =>
+                  (await confirmar({
+                    titulo: '¿Reabrir la jornada?',
+                    mensaje: j.estado === 'CERRADA' ? 'Vuelve a estar planificada y se borra el resumen del cierre (los controles y la charla se quedan). Al cerrarla otra vez se recalcula.' : 'Vuelve a estar planificada.',
+                    confirmar: 'Reabrir',
+                    peligro: false,
+                  })) && reabrir.mutate()
+                }
+              >
+                Reabrir
+              </Boton>
+            )}
+            {puedePlanificar && (
               <Boton
                 variante="secundario"
                 icono={<XCircle className="size-4" />}

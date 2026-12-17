@@ -83,6 +83,7 @@ const SECCIONES: Seccion[] = [
   {
     titulo: 'General',
     enlaces: [
+      { a: '/calendario', texto: 'Calendario', icono: CalendarDays },
       { a: '/medicamentos', texto: 'Inventario', icono: Pill, permiso: 'inventario.gestionar' },
       { a: '/auditoria', texto: 'Auditoría', icono: History, permiso: 'auditoria.ver' },
       { a: '/comunidades', texto: 'Bateyes', icono: MapPin },
