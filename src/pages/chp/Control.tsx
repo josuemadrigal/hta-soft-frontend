@@ -1,8 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, Pill } from 'lucide-react';
+import { AlertTriangle, History } from 'lucide-react';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { crearControl, editarControl, refrescarChp, useMedicamentosChp, useNino, USOS, type ControlChp, type DatosControl, type DatosNino, type TipoControl } from '../../api/chp';
 import type { UsoChp } from '../../api/tipos';
@@ -13,7 +13,9 @@ import { sugerirDosis } from '../../chp/dosis-sugeridas';
 import { edadEnPalabras, fechaDesdeEdad } from '../../chp/edad';
 import { colorZ, diagnosticos, GRAVEDAD, NOMBRE_INDICADOR, nombreNino, textoZ } from '../../chp/presentacion';
 import { SelectorFecha, ymd } from '../../components/SelectorFecha';
+
 import { AreaTexto, Boton, Campo, Cargando, Casilla, comoNumero, EncabezadoPagina, Entrada, Insignia, Segmentos, Tarjeta, Vacio } from '../../components/ui';
+import { cn, fechaDia } from '../../lib/formato';
 import { agregarPendiente, esFaltaDeConexion, nuevoId, usePendientes } from '../../offline/cola';
 
 /** Lo que el formulario necesita del niño: sirve igual para uno del servidor y para uno registrado sin internet. */
@@ -176,6 +178,34 @@ function FormularioControl({
   const resultado = !fueraDeEdad && hayMedidas ? calcularCrecimiento(medicion) : null;
   const clasificacion = resultado ? clasificar(medicion, resultado) : null;
 
+  // El control anterior a este (por fecha), para comparar las medidas y ver de dónde viene.
+  const anterior = nino.controles
+    .filter((c) => c.id !== editando?.id && c.fecha.slice(0, 10) <= (v.fecha || hoy))
+    .sort((a, b) => b.fecha.localeCompare(a.fecha) || b.id - a.id)[0];
+  const diasDesde = anterior ? Math.round((Date.parse(`${v.fecha || hoy}T12:00:00Z`) - Date.parse(`${anterior.fecha.slice(0, 10)}T12:00:00Z`)) / 86_400_000) : 0;
+  const haceTexto = diasDesde <= 0 ? 'el mismo día' : diasDesde < 60 ? `hace ${diasDesde} ${diasDesde === 1 ? 'día' : 'días'}` : `hace ${Math.round(diasDesde / DIAS_POR_MES)} meses`;
+  /** «Antes: 16 kg» y, si ya se escribió, la diferencia; avisa si la talla bajó o el peso cayó mucho. */
+  const comparar = (nombre: 'pesoKg' | 'tallaCm' | 'perimetroBraquialCm' | 'perimetroCefalicoCm', unidad: string) => {
+    const antes = anterior?.[nombre];
+    if (antes === null || antes === undefined) return null;
+    const ahora = medicion[nombre];
+    const dif = ahora === null ? null : Math.round((ahora - antes) * 10) / 10;
+    const raro = dif !== null && ((nombre === 'tallaCm' && dif < -1.5) || (nombre === 'pesoKg' && dif < -antes * 0.1));
+    return (
+      <span className={raro ? 'text-amber-700' : undefined}>
+        Antes: <span className="tabular">{antes.toLocaleString('es-DO')} {unidad}</span>
+        {dif !== null && dif !== 0 && (
+          <span className="tabular">
+            {' '}
+            · {dif > 0 ? '+' : '−'}
+            {Math.abs(dif).toLocaleString('es-DO')} {unidad}
+          </span>
+        )}
+        {raro && (nombre === 'tallaCm' ? ' · la talla no baja: revisa la medida' : ' · bajó mucho: revisa la medida')}
+      </span>
+    );
+  };
+
   // Sugerencias para el día del control (la ficha las trae para hoy; el control puede ser de otro día).
   const sugerencias = !editando && !fueraDeEdad ? sugerirDosis(edadDias, nino.ultimasDosis) : [];
   const meds = medicamentos.data ?? [];
@@ -269,8 +299,22 @@ function FormularioControl({
     }
   });
 
-  const numero = (nombre: 'pesoKg' | 'tallaCm' | 'perimetroCefalicoCm' | 'perimetroBraquialCm', etiqueta: string, unidad: string, min: number, max: number, ayuda?: string) => (
-    <Campo etiqueta={`${etiqueta} (${unidad})`} error={e[nombre] && `Entre ${min} y ${max}`} ayuda={ayuda}>
+  const numero = (nombre: 'pesoKg' | 'tallaCm' | 'perimetroCefalicoCm' | 'perimetroBraquialCm', etiqueta: string, unidad: string, min: number, max: number, ayuda?: string) => {
+    const antes = comparar(nombre, unidad);
+    return (
+    <Campo
+      etiqueta={`${etiqueta} (${unidad})`}
+      error={e[nombre] && `Entre ${min} y ${max}`}
+      ayuda={
+        antes || ayuda ? (
+          <>
+            {antes}
+            {antes && ayuda && <br />}
+            {ayuda}
+          </>
+        ) : undefined
+      }
+    >
       <Entrada
         type="number"
         inputMode="decimal"
@@ -285,7 +329,8 @@ function FormularioControl({
         aria-invalid={!!e[nombre]}
       />
     </Campo>
-  );
+    );
+  };
 
   const g = clasificacion ? GRAVEDAD[clasificacion.gravedad] : null;
   const filas: { k: Indicador; conExceso?: boolean }[] = [
@@ -342,6 +387,30 @@ function FormularioControl({
           </Tarjeta>
 
           <Tarjeta titulo="Medidas">
+            {anterior ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-borde bg-fondo/60 px-5 py-3 text-sm">
+                <History className="size-4 shrink-0 text-tenue" aria-hidden />
+                <span>
+                  Último control: <span className="font-medium">{fechaDia(anterior.fecha)}</span> <span className="text-tenue">({haceTexto})</span>
+                </span>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  <Insignia color={GRAVEDAD[anterior.gravedad].color}>{GRAVEDAD[anterior.gravedad].texto}</Insignia>
+                  {anterior.gravedad > 0 &&
+                    diagnosticos(anterior).map((d) => (
+                      <span key={d.texto} className="text-xs" style={{ color: d.color }}>
+                        {d.texto}
+                      </span>
+                    ))}
+                </span>
+                {nino.id && (
+                  <Link to={`/chp/ninos/${nino.id}`} className="ml-auto text-xs text-tenue underline decoration-borde underline-offset-4 hover:text-tinta hover:decoration-tinta">
+                    Ver historial
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <p className="border-b border-borde bg-fondo/60 px-5 py-3 text-sm text-tenue">{editando ? 'No hay un control anterior a este.' : 'Es su primer control.'}</p>
+            )}
             <div className="grid gap-4 p-5 sm:grid-cols-2">
               {numero('pesoKg', 'Peso', 'kg', 0.5, 40)}
               {numero('tallaCm', edadDias < 731 ? 'Longitud' : 'Talla', 'cm', 35, 130)}
@@ -388,30 +457,48 @@ function FormularioControl({
                 <ul className="divide-y divide-borde">
                   {meds.map((m) => {
                     const x = dosisDe(m.id);
+                    const s = sugeridoPara(m.usoChp);
                     const poner = (cambio: Partial<typeof x>) =>
                       setValue('dosis', {
                         ...v.dosis,
                         [m.id]: { ...x, ...cambio },
                       });
                     return (
-                      <li key={m.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
-                        <label className="flex min-w-56 flex-1 cursor-pointer items-center gap-3">
-                          <input type="checkbox" className="size-5 rounded accent-tinta" checked={x.dar} onChange={(ev) => poner({ dar: ev.target.checked })} disabled={m.disponible <= 0 && !x.dar} />
-                          <Pill className="size-4 text-tenue" />
-                          <span>
-                            <span className="font-medium">
-                              {m.name} {m.concentration}
+                      <li key={m.id} className="px-5 py-3.5">
+                        <label className="flex cursor-pointer items-start gap-3">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 size-5 shrink-0 rounded accent-tinta"
+                            checked={x.dar}
+                            onChange={(ev) => poner({ dar: ev.target.checked })}
+                            disabled={m.disponible <= 0 && !x.dar}
+                          />
+                          <span className="min-w-0 flex-1">
+                            <span className="flex flex-wrap items-baseline gap-x-2">
+                              <span className="font-medium">
+                                {m.name} {m.concentration}
+                              </span>
+                              <span className="text-xs text-tenue">
+                                {m.usoChp ? USOS[m.usoChp] : 'Sin tipo'} · {m.disponible > 0 ? `quedan ${m.disponible.toLocaleString('es-DO')}` : 'agotado'}
+                              </span>
                             </span>
-                            <span className="block text-xs text-tenue">
-                              {m.usoChp ? USOS[m.usoChp] : 'Sin tipo'} · {m.disponible > 0 ? `${m.disponible.toLocaleString('es-DO')} disponibles` : 'agotado'}
-                            </span>
+                            {s?.motivo && (
+                              <span className={cn('mt-0.5 block text-xs', s.toca ? 'text-green-700' : 'text-tenue')}>
+                                {s.motivo}
+                                {s.toca && s.dosisTexto && ` · sugerido ${s.dosisTexto}`}
+                              </span>
+                            )}
                           </span>
                         </label>
                         {x.dar && (
-                          <>
-                            <Entrada type="number" min={1} max={500} className="w-20" value={x.cantidad} onChange={(ev) => poner({ cantidad: Number(ev.target.value) })} aria-label="Unidades" />
-                            <Entrada className="w-40" value={x.dosisTexto} onChange={(ev) => poner({ dosisTexto: ev.target.value })} placeholder="Dosis (200 mg)" aria-label="Dosis" />
-                          </>
+                          <div className="mt-3 grid gap-3 pl-8 sm:grid-cols-[9rem_minmax(0,1fr)]">
+                            <Campo etiqueta="Cantidad que se entrega" ayuda="Se descuenta del inventario.">
+                              <Entrada type="number" inputMode="numeric" min={1} max={500} className="tabular" value={x.cantidad} onChange={(ev) => poner({ cantidad: Number(ev.target.value) })} />
+                            </Campo>
+                            <Campo etiqueta="Indicación" ayuda="Lo que se le da o cuánto dura; sale en la ficha.">
+                              <Entrada value={x.dosisTexto} onChange={(ev) => poner({ dosisTexto: ev.target.value })} placeholder="Ej.: 400 mg, 200 000 UI, 30 días" />
+                            </Campo>
+                          </div>
                         )}
                       </li>
                     );
