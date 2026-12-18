@@ -421,6 +421,7 @@ function FormularioControl({
               >
                 <Segmentos
                   etiqueta="Posición"
+                  className="h-11 items-center"
                   valor={v.posicion}
                   alCambiar={(p) => setValue('posicion', p)}
                   opciones={[
@@ -429,9 +430,9 @@ function FormularioControl({
                   ]}
                 />
               </Campo>
-              <div className="flex items-end pb-2">
-                <Casilla etiqueta="Edema en ambos pies" {...register('edema')} />
-              </div>
+              <Campo etiqueta="Edema" grupo>
+                <Casilla etiqueta="En ambos pies" className="h-11 rounded-lg border border-borde bg-superficie px-3 has-[:checked]:border-tinta/60" {...register('edema')} />
+              </Campo>
               {numero(
                 'perimetroBraquialCm',
                 'Perímetro braquial',
