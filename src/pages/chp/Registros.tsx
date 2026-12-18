@@ -31,13 +31,13 @@ const atendioDe = (r: RegistroChp) => r.atendioNombre ?? (esAnthro(r) ? 'WHO Ant
 const rango = (desde?: string, hasta?: string) => (desde && hasta ? (desde === hasta ? fecha(`${desde}T12:00:00`) : `${fecha(`${desde}T12:00:00`)} – ${fecha(`${hasta}T12:00:00`)}`) : desde ? `desde ${fecha(`${desde}T12:00:00`)}` : `hasta ${fecha(`${hasta}T12:00:00`)}`);
 
 /**
- * /chp/registros — los controles (de la app o importados de Anthro). Por defecto, lo último que se anotó
- * primero; cualquier columna con flecha se puede ordenar. Los filtros van en la dirección.
+ * /chp/registros — los controles (de la app o importados de Anthro). Por defecto, el control más reciente
+ * primero (la fecha en que se anotó queda en el filtro «Anotado» y al pasar el mouse); cualquier columna con flecha se puede ordenar. Los filtros van en la dirección.
  */
 export function Registros() {
   const navegar = useNavigate();
   const [params, setParams] = useSearchParams();
-  const orden: Orden = (params.get('orden') as Orden | null) ?? 'registro';
+  const orden: Orden = (params.get('orden') as Orden | null) ?? 'fecha';
   const filtro: FiltroRegistrosChp = {
     page: Number(params.get('pagina')) || 1,
     limit: porPaginaDe(params, 'chp-registros', 25),
@@ -101,7 +101,7 @@ export function Registros() {
   const ordenarPor = (clave: string) => {
     const c = clave as Orden;
     if (c === orden) cambiar({ dir: filtro.dir === 'desc' ? 'asc' : undefined });
-    else cambiar({ orden: c === 'registro' ? undefined : c, dir: EMPIEZA_ASC.has(c) ? 'asc' : undefined });
+    else cambiar({ orden: c === 'fecha' ? undefined : c, dir: EMPIEZA_ASC.has(c) ? 'asc' : undefined });
   };
 
   // Exporta todas las páginas con los filtros y el orden puestos.
@@ -273,8 +273,7 @@ export function Registros() {
                 orden={{ clave: orden, desc: filtro.dir === 'desc' }}
                 alOrdenar={ordenarPor}
                 columnas={[
-                  { texto: 'Anotado', orden: 'registro' },
-                  { texto: 'Control', orden: 'fecha' },
+                  { texto: 'Fecha', orden: 'fecha' },
                   { texto: 'Niño', orden: 'nino' },
                   { texto: 'Batey', orden: 'batey' },
                   { texto: 'Tipo', orden: 'tipo' },
@@ -286,8 +285,9 @@ export function Registros() {
               >
                 {consulta.data.data.map((r) => (
                   <tr key={r.id} onClick={() => navegar(`/chp/ninos/${r.nino.id}`)} className="cursor-pointer align-top hover:bg-fondo">
-                    <td className="px-5 py-3 whitespace-nowrap text-tenue">{esAnthro(r) ? fecha(r.createdAt) : fechaYHora(r.createdAt)}</td>
-                    <td className="px-5 py-3 whitespace-nowrap">{fecha(r.fecha)}</td>
+                    <td className="px-5 py-3 whitespace-nowrap" title={esAnthro(r) ? undefined : `Anotado el ${fechaYHora(r.createdAt)}`}>
+                      {fecha(r.fecha)}
+                    </td>
                     <td className="px-5 py-3">
                       <p className="flex items-center gap-1.5 font-medium whitespace-nowrap">
                         {nombreNino(r.nino)}
@@ -297,7 +297,10 @@ export function Registros() {
                         <span className="font-mono">{r.nino.codigo}</span> · {r.nino.sexo === 'MALE' ? 'Niño' : 'Niña'} · {edadEnPalabras(r.edadDias)}
                       </p>
                     </td>
-                    <td className="px-5 py-3 whitespace-nowrap">{r.nino.community.name}</td>
+                    <td className="px-5 py-3 whitespace-nowrap">
+                      {r.nino.community.name}
+                      {r.nino.direccion && <span className="text-tenue"> · Casa {r.nino.direccion}</span>}
+                    </td>
                     <td className="px-5 py-3 whitespace-nowrap">{TIPOS[r.tipo]}</td>
                     <td className="tabular px-5 py-3 whitespace-nowrap">{r.pesoKg !== null ? `${r.pesoKg} kg` : '—'}</td>
                     <td className="tabular px-5 py-3 whitespace-nowrap">{r.tallaCm !== null ? `${r.tallaCm} cm` : '—'}</td>

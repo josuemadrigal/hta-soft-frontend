@@ -220,9 +220,9 @@ export function Ninos() {
                         {n.edadDias > 1826 ? '5 años o más' : edadEnPalabras(n.edadDias)}
                         {n.fuenteFecha === 'EDAD_APROXIMADA' && <span className="block text-xs text-tenue">aproximada</span>}
                       </td>
-                      <td className="px-5 py-3">
-                        <p className="whitespace-nowrap">{n.community?.name}</p>
-                        {n.direccion && <p className="max-w-48 truncate text-xs text-tenue" title={n.direccion}>Casa {n.direccion}</p>}
+                      <td className="px-5 py-3 whitespace-nowrap">
+                        {n.community?.name}
+                        {n.direccion && <span className="text-tenue"> · Casa {n.direccion}</span>}
                       </td>
                       <td className="px-5 py-3 whitespace-nowrap">{n.ultimo ? fechaDia(n.ultimo.fecha) : <span className="text-tenue">Sin controles</span>}</td>
                       <td className="px-5 py-3">

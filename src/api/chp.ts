@@ -246,7 +246,7 @@ export type FiltroRegistrosChp = {
 };
 export type RegistroChp = ControlChp & {
   primeraVez: boolean;
-  nino: Pick<Nino, 'id' | 'codigo' | 'nombre' | 'apellido' | 'sexo' | 'fechaNacimiento' | 'tutorNombre' | 'community'>;
+  nino: Pick<Nino, 'id' | 'codigo' | 'nombre' | 'apellido' | 'sexo' | 'fechaNacimiento' | 'tutorNombre' | 'direccion' | 'community'>;
 };
 export type RegistrosChp = { data: RegistroChp[]; meta: { total: number; ninos: number; page: number; limit: number; lastPage: number } };
 export const listarRegistrosChp = (f: FiltroRegistrosChp) => api<RegistrosChp>(`/chp/controles?${consulta(f)}`);

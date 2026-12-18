@@ -112,6 +112,7 @@ function Contenido({ n }: { n: Ficha }) {
           <>
             <span className="font-mono">{n.codigo}</span> · {n.sexo === 'FEMALE' ? 'Niña' : 'Niño'} · {n.egresado ? 'cumplió 5 años' : edadEnPalabras(n.edadDias)}
             {n.fuenteFecha === 'EDAD_APROXIMADA' && ' (aproximada)'} · {n.community.name}
+            {n.direccion && ` · Casa ${n.direccion}`}
           </>
         }
         volver={{ a: '/chp', texto: 'Niños' }}
