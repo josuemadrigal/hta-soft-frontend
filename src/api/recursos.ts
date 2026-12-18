@@ -231,6 +231,20 @@ export const listarComunidades = () => api<Comunidad[]>('/communities');
 export const obtenerComunidad = (id: number) => api<Comunidad | null>(`/communities/${id}`);
 export const crearComunidad = (d: DatosComunidad) => enviar<Comunidad>('/communities', 'POST', d);
 export const editarComunidad = (id: number, d: Partial<DatosComunidad>) => enviar<Comunidad>(`/communities/${id}`, 'PATCH', d);
+export type UsoComunidad = {
+  pacientes: number;
+  ninos: number;
+  jornadas: number;
+  inasistencias: number;
+  inasistenciasChp: number;
+  metas: number;
+  diasHistoricos: number;
+  actividades: number;
+  total: number;
+};
+export const usoComunidad = (id: number) => api<UsoComunidad>(`/communities/${id}/uso`);
+export const eliminarComunidad = (id: number, destinoId?: number) =>
+  enviar<{ eliminado: string; destino: string | null; movidos: UsoComunidad }>(`/communities/${id}/eliminar`, 'POST', { destinoId });
 
 export const listarMedicamentos = () => api<Medicamento[]>('/medication');
 export const obtenerMedicamento = (id: number) => api<(Medicamento & { lotes: Lote[] }) | null>(`/medication/${id}`);

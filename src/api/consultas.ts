@@ -8,6 +8,7 @@ const CATALOGO = { staleTime: 5 * 60_000 };
 export const useComunidades = () => useQuery({ queryKey: ['comunidades'], queryFn: r.listarComunidades, ...CATALOGO });
 export const useComunidad = (id: number | undefined) =>
   useQuery({ queryKey: ['comunidades', id], queryFn: () => r.obtenerComunidad(id!), enabled: !!id });
+export const useUsoComunidad = (id: number) => useQuery({ queryKey: ['comunidades', id, 'uso'], queryFn: () => r.usoComunidad(id), enabled: id > 0 });
 export const useMedicamentos = () => useQuery({ queryKey: ['medicamentos'], queryFn: r.listarMedicamentos });
 /** Los que usa HTA (recetas, reposiciones, etiquetas): los de CHP no se ofrecen ahí. */
 export const useMedicamentosHta = () =>

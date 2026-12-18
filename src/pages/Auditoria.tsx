@@ -280,6 +280,7 @@ function Detalle({ r }: { r: RegistroAuditoria }): ReactNode {
   if (r.action === 'BLOQUEO') return `${d.email}: ${d.minutos} minutos bloqueada por intentos fallidos${d.ip ? ` (desde ${d.ip})` : ''}`;
   if (r.entity === 'Medication' && r.action === 'ENTRADA') return `Entrada de ${d.cantidad} unidades (${d.origen === 'COMPRA' ? 'compra' : 'donación'}${d.procedencia ? `: ${d.procedencia}` : ''})${d.vencimiento ? ` · vence ${fecha(String(d.vencimiento))}` : ''}`;
   if (r.entity === 'Medication' && r.action === 'AJUSTE') return `Lote ${d.lote}: ${Number(d.cantidad) > 0 ? '+' : ''}${d.cantidad} · ${d.motivo}`;
+  if (r.entity === 'Community' && r.action === 'DELETE' && d.pasadoA) return `${d.batey}: eliminado; sus datos pasaron a ${d.pasadoA}`;
   if (['Medication', 'Community'].includes(r.entity) && ['CREATE', 'DELETE'].includes(r.action)) return String(d.medicamento ?? d.batey ?? '');
   if (r.action === 'RESTORE') return `Deshizo la ${d.deshace} del registro #${d.registro}`;
   return Object.entries(d)

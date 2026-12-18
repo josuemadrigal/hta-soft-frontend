@@ -4,7 +4,7 @@ import { useSesion } from './auth/sesion';
 import { Layout } from './components/Layout';
 import { Auditoria } from './pages/Auditoria';
 import { ClasificacionEditor, ClasificacionPA } from './pages/ClasificacionPA';
-import { ComunidadEditor, Comunidades } from './pages/Comunidades';
+import { ComunidadEditor, Comunidades, EliminarComunidad } from './pages/Comunidades';
 import { Configuracion } from './pages/Configuracion';
 import { EditarVisita } from './pages/EditarVisita';
 import { Jornada } from './pages/Jornada';
@@ -140,6 +140,7 @@ export function App() {
         <Route path="comunidades" element={<Comunidades />} />
         <Route path="comunidades/nueva" element={<ConPermiso permiso="comunidades.gestionar"><ComunidadEditor /></ConPermiso>} />
         <Route path="comunidades/:id" element={<ConPermiso permiso="comunidades.gestionar"><ComunidadEditor /></ConPermiso>} />
+        <Route path="comunidades/:id/eliminar" element={<ConPermiso permiso="comunidades.gestionar"><EliminarComunidad /></ConPermiso>} />
         <Route path="reportes" element={<ConPermiso permiso="reportes.ver"><Reportes /></ConPermiso>} />
         <Route path="reportes/entregas" element={<ConPermiso permiso="reportes.ver"><PantallaReporteEntregas /></ConPermiso>} />
         <Route path="reportes/donantes" element={<ConPermiso permiso="reportes.ver"><Donantes /></ConPermiso>} />

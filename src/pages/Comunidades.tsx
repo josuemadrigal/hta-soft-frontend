@@ -1,16 +1,16 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { MapPin, Pencil, Plus } from 'lucide-react';
+import { ArrowRight, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useNavigate, useParams } from 'react-router';
 import { toast } from 'sonner';
-import { useComunidad, useComunidades } from '../api/consultas';
-import { crearComunidad, editarComunidad } from '../api/recursos';
+import { useComunidad, useComunidades, useUsoComunidad } from '../api/consultas';
+import { crearComunidad, editarComunidad, eliminarComunidad, type UsoComunidad } from '../api/recursos';
 import type { Comunidad } from '../api/tipos';
 import { useSesion } from '../auth/sesion';
 import { useConfirmar } from '../components/confirmar';
 import { SelectorUbicacion } from '../components/Mapa';
-import { Boton, Campo, Cargando, Casilla, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Tabla, Tarjeta, Vacio } from '../components/ui';
+import { Boton, Campo, Cargando, Casilla, EncabezadoPagina, Entrada, ErrorCarga, Insignia, Selector, Tabla, Tarjeta, Vacio } from '../components/ui';
 import { useVolver } from '../lib/navegacion';
 
 export function Comunidades() {
@@ -39,7 +39,7 @@ export function Comunidades() {
         ) : consulta.data.length === 0 ? (
           <Vacio icono={<MapPin className="size-8" />} titulo="Sin bateyes" />
         ) : (
-          <Tabla columnas={['Batey', 'Prefijo', 'Municipio', 'Provincia', 'Próximo código', 'Estado', { texto: '', className: 'w-14' }]}>
+          <Tabla columnas={['Batey', 'Prefijo', 'Municipio', 'Provincia', 'Próximo código', 'Estado', { texto: '', className: 'w-24' }]}>
             {consulta.data.map((c) => (
               <tr key={c.id} className="hover:bg-fondo">
                 <td className="px-5 py-3 font-medium">{c.name}</td>
@@ -55,9 +55,20 @@ export function Comunidades() {
                 </td>
                 <td className="px-5 py-2 text-right">
                   {puedeGestionar && (
-                    <Boton variante="fantasma" className="h-8 px-2" aria-label="Editar" onClick={() => navegar(`/comunidades/${c.id}`)}>
-                      <Pencil className="size-4" />
-                    </Boton>
+                    <div className="flex justify-end gap-1">
+                      <Boton variante="fantasma" className="h-8 px-2" aria-label={`Editar ${c.name}`} title="Editar" onClick={() => navegar(`/comunidades/${c.id}`)}>
+                        <Pencil className="size-4" />
+                      </Boton>
+                      <Boton
+                        variante="fantasma"
+                        className="h-8 px-2 hover:text-red-600"
+                        aria-label={`Eliminar ${c.name}`}
+                        title="Eliminar y pasar sus datos a otro batey"
+                        onClick={() => navegar(`/comunidades/${c.id}/eliminar`)}
+                      >
+                        <Trash2 className="size-4" />
+                      </Boton>
+                    </div>
                   )}
                 </td>
               </tr>
@@ -195,6 +206,124 @@ function FormularioComunidad({ comunidad }: { comunidad?: Comunidad }) {
           </Boton>
         </div>
       </form>
+    </>
+  );
+}
+
+const PARTES: { clave: keyof Omit<UsoComunidad, 'total'>; uno: string; varios: string }[] = [
+  { clave: 'pacientes', uno: 'Paciente', varios: 'Pacientes' },
+  { clave: 'ninos', uno: 'Niño de CHP', varios: 'Niños de CHP' },
+  { clave: 'jornadas', uno: 'Jornada', varios: 'Jornadas' },
+  { clave: 'inasistencias', uno: 'Ausencia («no vino») de HTA', varios: 'Ausencias («no vino») de HTA' },
+  { clave: 'inasistenciasChp', uno: 'Ausencia («no vino») de CHP', varios: 'Ausencias («no vino») de CHP' },
+  { clave: 'metas', uno: 'Meta', varios: 'Metas' },
+  { clave: 'diasHistoricos', uno: 'Día del formulario histórico de CHP', varios: 'Días del formulario histórico de CHP' },
+  { clave: 'actividades', uno: 'Actividad del calendario', varios: 'Actividades del calendario' },
+];
+
+/** /comunidades/:id/eliminar — elimina el batey y pasa todo lo suyo al batey que se elija. */
+export function EliminarComunidad() {
+  const id = Number(useParams().id);
+  const comunidad = useComunidad(id);
+  const uso = useUsoComunidad(id);
+  const bateyes = useComunidades();
+  const cliente = useQueryClient();
+  const navegar = useNavigate();
+  const confirmar = useConfirmar();
+  const [destinoId, setDestinoId] = useState<number | ''>('');
+
+  const eliminar = useMutation({
+    mutationFn: () => eliminarComunidad(id, destinoId || undefined),
+    onSuccess: (r) => {
+      cliente.invalidateQueries({ queryKey: ['comunidades'] });
+      cliente.invalidateQueries({ queryKey: ['bateyes-indicadores'] });
+      cliente.invalidateQueries({ queryKey: ['pacientes'] });
+      cliente.invalidateQueries({ queryKey: ['chp-ninos'] });
+      toast.success(r.destino ? `${r.eliminado} eliminado. Sus datos ahora están en ${r.destino}.` : `${r.eliminado} eliminado.`);
+      navegar('/comunidades', { replace: true });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (comunidad.isPending || uso.isPending || bateyes.isPending) return <Cargando />;
+  if (comunidad.isError || uso.isError) return <ErrorCarga error={comunidad.error ?? uso.error} />;
+  if (!comunidad.data) return <Vacio titulo="Batey no encontrado" />;
+  const c = comunidad.data;
+  const u = uso.data;
+  const otros = (bateyes.data ?? []).filter((b) => b.id !== id);
+  const destino = otros.find((b) => b.id === destinoId);
+  const partes = PARTES.filter((p) => u[p.clave] > 0);
+  const necesitaDestino = u.total > 0;
+  const prefijoDistinto = destino && destino.abbreviation !== c.abbreviation;
+
+  const enviar = async () => {
+    const ok = await confirmar({
+      titulo: `¿Eliminar ${c.name}?`,
+      mensaje: destino
+        ? `Todo lo de ${c.name} pasa a ${destino.name} y ${c.name} deja de existir. No se puede deshacer desde la app; el cambio queda en Auditoría.`
+        : `${c.name} no tiene datos y deja de existir. El cambio queda en Auditoría.`,
+      confirmar: 'Eliminar batey',
+      peligro: true,
+    });
+    if (ok) eliminar.mutate();
+  };
+
+  return (
+    <>
+      <EncabezadoPagina titulo={`Eliminar ${c.name}`} volver={{ a: '/comunidades', texto: 'Bateyes' }} />
+      <div className="max-w-2xl space-y-4">
+        <Tarjeta titulo="Lo que tiene este batey">
+          {partes.length === 0 ? (
+            <p className="p-5 text-sm text-tenue">No tiene pacientes, niños, jornadas ni otros datos. Se puede eliminar sin pasar nada a otro batey.</p>
+          ) : (
+            <ul className="divide-y divide-borde">
+              {partes.map((p) => (
+                <li key={p.clave} className="flex items-baseline justify-between gap-4 px-5 py-2.5 text-sm">
+                  <span>{u[p.clave] === 1 ? p.uno : p.varios}</span>
+                  <span className="tabular font-medium">{u[p.clave].toLocaleString('es-DO')}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Tarjeta>
+
+        {necesitaDestino && (
+          <Tarjeta titulo="¿A qué batey pasan?">
+            <div className="space-y-3 p-5">
+              <Campo etiqueta="Batey destino">
+                <Selector
+                  vacio="Elige el batey"
+                  value={destinoId}
+                  onChange={(e) => setDestinoId(e.target.value ? Number(e.target.value) : '')}
+                  opciones={otros.map((b) => ({ value: b.id, label: `${b.name} (${b.abbreviation})${b.isActive ? '' : ' · inactivo'}` }))}
+                  aria-label="Batey destino"
+                />
+              </Campo>
+              {destino && (
+                <p className="flex flex-wrap items-center gap-2 rounded-lg bg-fondo px-3 py-2 text-sm">
+                  <span className="font-medium">{c.name}</span>
+                  <ArrowRight className="size-4 text-tenue" />
+                  <span className="font-medium">{destino.name}</span>
+                </p>
+              )}
+              <ul className="list-disc space-y-1 pl-5 text-sm text-tenue">
+                <li>Los pacientes conservan su código ({c.abbreviation}…).{prefijoDistinto && ` Los nuevos de ${destino.name} seguirán con ${destino.abbreviation}.`}</li>
+                <li>Las jornadas, visitas y cifras pasadas quedan contadas en el batey destino.</li>
+                {u.metas > 0 && <li>Si los dos tienen meta del mismo indicador y año, queda la del batey destino.</li>}
+              </ul>
+            </div>
+          </Tarjeta>
+        )}
+
+        <div className="flex justify-end gap-2">
+          <Boton variante="secundario" onClick={() => navegar('/comunidades')}>
+            Cancelar
+          </Boton>
+          <Boton variante="peligro" icono={<Trash2 className="size-4" />} disabled={necesitaDestino && !destino} cargando={eliminar.isPending} onClick={enviar}>
+            {destino ? `Eliminar y pasar a ${destino.name}` : 'Eliminar batey'}
+          </Boton>
+        </div>
+      </div>
     </>
   );
 }
