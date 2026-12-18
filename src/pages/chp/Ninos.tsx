@@ -25,6 +25,9 @@ const GRAVEDADES = [
   { value: '1', label: 'Cualquier alerta' },
 ];
 
+type Orden = NonNullable<FiltroNinos['orden']>;
+const EMPIEZA_DESC = new Set<Orden>(['ultimo', 'resultado']);
+
 /** /chp — los niños de CHP, con su último control. */
 export function Ninos() {
   const navegar = useNavigate();
@@ -42,6 +45,16 @@ export function Ninos() {
     estado: (params.get('estado') as FiltroNinos['estado']) ?? 'ACTIVOS',
     gravedadMinima: num('gravedad'),
     sinControl: params.get('sinControl') === '1' || undefined,
+    orden: (params.get('orden') as Orden | null) ?? undefined,
+    dir: params.get('dir') === 'desc' ? 'desc' : undefined,
+  };
+  const orden: Orden = filtro.orden ?? 'nombre';
+  // El primer clic en una columna de texto o en la edad va de la A a la Z (o del más pequeño); en el
+  // último control y el resultado, de lo más reciente o lo más grave. El segundo clic invierte.
+  const ordenarPor = (clave: string) => {
+    const c = clave as Orden;
+    if (c === orden) cambiar({ dir: filtro.dir === 'desc' ? undefined : 'desc' });
+    else cambiar({ orden: c === 'nombre' ? undefined : c, dir: EMPIEZA_DESC.has(c) ? 'desc' : undefined });
   };
   const [texto, setTexto] = useState(filtro.buscar ?? '');
   const [descarga, setDescarga] = useState<{
@@ -64,7 +77,7 @@ export function Ninos() {
 
   const comunidades = useComunidades();
   const consulta = useNinos(filtro);
-  const hayFiltros = [...params.keys()].some((k) => !['pagina', 'por'].includes(k));
+  const hayFiltros = [...params.keys()].some((k) => !['pagina', 'por', 'orden', 'dir'].includes(k));
 
   const descargar = async () => {
     if (!filtro.communityId) return;
@@ -156,7 +169,7 @@ export function Ninos() {
             <button
               onClick={() => {
                 setTexto('');
-                setParams({}, { replace: true });
+                setParams((p) => new URLSearchParams([...p].filter(([k]) => ['orden', 'dir', 'por'].includes(k))), { replace: true });
               }}
               className="flex items-center gap-1 text-sm font-medium text-marca-700 hover:underline"
             >
@@ -176,7 +189,18 @@ export function Ninos() {
         ) : (
           <>
             <div className={cn('transition-opacity', consulta.isPlaceholderData && 'opacity-60')}>
-              <Tabla columnas={['Niño', 'Código', 'Edad', 'Batey', 'Último control', 'Resultado']}>
+              <Tabla
+                orden={{ clave: orden, desc: filtro.dir === 'desc' }}
+                alOrdenar={ordenarPor}
+                columnas={[
+                  { texto: 'Niño', orden: 'nombre' },
+                  { texto: 'Código', orden: 'codigo' },
+                  { texto: 'Edad', orden: 'edad' },
+                  { texto: 'Batey', orden: 'batey' },
+                  { texto: 'Último control', orden: 'ultimo' },
+                  { texto: 'Resultado', orden: 'resultado' },
+                ]}
+              >
                 {consulta.data.data.map((n) => {
                   const g = n.ultimo ? GRAVEDAD[n.ultimo.gravedad] : null;
                   return (

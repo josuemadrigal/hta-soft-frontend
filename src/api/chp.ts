@@ -175,6 +175,8 @@ export type FiltroNinos = {
   estado?: 'ACTIVOS' | 'EGRESADOS' | 'BAJA' | 'TODOS';
   gravedadMinima?: number;
   sinControl?: boolean;
+  orden?: 'nombre' | 'codigo' | 'edad' | 'batey' | 'ultimo' | 'resultado';
+  dir?: 'asc' | 'desc';
 };
 
 export type DatosNino = {

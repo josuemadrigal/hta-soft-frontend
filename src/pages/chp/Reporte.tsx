@@ -223,7 +223,22 @@ const TITULOS_BATEY: Record<string, string> = {
 
 function TablaBateyes({ r }: { r: NonNullable<ReturnType<typeof useReporteChp>['data']> }) {
   const [soloVisitados, setSoloVisitados] = useState(true);
-  const filas = r.bateyes.filter((b) => !soloVisitados || b.cifras.evaluados > 0 || b.fechas.length > 0);
+  // Por batey de la A a la Z; un clic en otra columna ordena por ella, el segundo invierte el sentido.
+  const [orden, setOrden] = useState<{ clave: string; desc: boolean }>({ clave: 'batey', desc: false });
+  const ordenarPor = (clave: string) =>
+    setOrden((o) => (o.clave === clave ? { clave, desc: !o.desc } : { clave, desc: clave !== 'batey' && clave !== 'fecha' }));
+  const valor = (b: (typeof r.bateyes)[number]): string | number | null =>
+    orden.clave === 'batey' ? b.batey : orden.clave === 'fecha' ? ([...b.fechas].sort()[0] ?? null) : (b.cifras[orden.clave as CifraNinosChp] ?? null);
+  const filas = r.bateyes
+    .filter((b) => !soloVisitados || b.cifras.evaluados > 0 || b.fechas.length > 0)
+    .sort((x, y) => {
+      const a = valor(x);
+      const b = valor(y);
+      // Los que no tienen dato van al final en cualquier sentido.
+      if (a === null || b === null) return a === b ? x.batey.localeCompare(y.batey, 'es') : a === null ? 1 : -1;
+      const c = typeof a === 'number' && typeof b === 'number' ? a - b : String(a).localeCompare(String(b), 'es');
+      return (orden.desc ? -c : c) || x.batey.localeCompare(y.batey, 'es');
+    });
   return (
     <Tarjeta
       titulo={`Por batey · ${rangoCorto(r.periodo)}`}
@@ -237,7 +252,15 @@ function TablaBateyes({ r }: { r: NonNullable<ReturnType<typeof useReporteChp>['
       {filas.length === 0 ? (
         <Vacio titulo="Ningún batey visitado en este período" />
       ) : (
-        <Tabla columnas={['Fecha', 'Batey', ...COLUMNAS_BATEY.map((k) => ({ texto: TITULOS_BATEY[k], className: 'text-right' }))]}>
+        <Tabla
+          orden={orden}
+          alOrdenar={ordenarPor}
+          columnas={[
+            { texto: 'Fecha', orden: 'fecha' },
+            { texto: 'Batey', orden: 'batey' },
+            ...COLUMNAS_BATEY.map((k) => ({ texto: TITULOS_BATEY[k], className: 'text-right', orden: k })),
+          ]}
+        >
           {filas.map((b) => (
             <tr key={b.communityId ?? `t:${b.batey}`}>
               <td className="px-5 py-2.5 text-tenue">
