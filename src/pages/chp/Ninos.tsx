@@ -129,7 +129,7 @@ export function Ninos() {
         <div className="flex flex-wrap gap-3 border-b border-borde p-4">
           <div className="relative min-w-60 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-tenue" />
-            <Entrada value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Nombre, código o tutor" className="pl-9" />
+            <Entrada value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Nombre, código, tutor o casa" className="pl-9" />
           </div>
           <Selector
             className="w-auto min-w-44"
@@ -220,7 +220,10 @@ export function Ninos() {
                         {n.edadDias > 1826 ? '5 años o más' : edadEnPalabras(n.edadDias)}
                         {n.fuenteFecha === 'EDAD_APROXIMADA' && <span className="block text-xs text-tenue">aproximada</span>}
                       </td>
-                      <td className="px-5 py-3 whitespace-nowrap">{n.community?.name}</td>
+                      <td className="px-5 py-3">
+                        <p className="whitespace-nowrap">{n.community?.name}</p>
+                        {n.direccion && <p className="max-w-48 truncate text-xs text-tenue" title={n.direccion}>Casa {n.direccion}</p>}
+                      </td>
                       <td className="px-5 py-3 whitespace-nowrap">{n.ultimo ? fechaDia(n.ultimo.fecha) : <span className="text-tenue">Sin controles</span>}</td>
                       <td className="px-5 py-3">
                         {n.ultimo && g && (
